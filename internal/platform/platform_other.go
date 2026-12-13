@@ -12,3 +12,6 @@ func OpenURL(string) error              { return errors.New("windows only") }
 func AlreadyRunning() bool              { return false }
 func StartProcess(string, string) error { return errors.New("windows only") }
 func PickFile(string) (string, error)   { return "", errors.New("windows only") }
+func Notify(string, string) error       { return errors.New("windows only") }
+func RegisterApp(string, []byte) error  { return errors.New("windows only") }
+func UnregisterApp() error              { return errors.New("windows only") }

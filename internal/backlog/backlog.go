@@ -94,6 +94,41 @@ func Add(e Entry) error {
 	return saveLocked(append(list, e))
 }
 
+// Clear empties the backlog.
+func Clear() error {
+	mu.Lock()
+	defer mu.Unlock()
+	return saveLocked([]Entry{})
+}
+
+// AddMany adds several games with a single file write, skipping ones already
+// in the backlog (and duplicates within the request).
+func AddMany(entries []Entry) error {
+	mu.Lock()
+	defer mu.Unlock()
+	list, err := loadLocked()
+	if err != nil {
+		return err
+	}
+	have := make(map[[2]string]bool, len(list)+len(entries))
+	for _, x := range list {
+		have[[2]string{x.Store, x.ID}] = true
+	}
+	changed := false
+	for _, e := range entries {
+		k := [2]string{e.Store, e.ID}
+		if !have[k] {
+			have[k] = true
+			list = append(list, e)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return saveLocked(list)
+}
+
 func Remove(store, id string) error {
 	mu.Lock()
 	defer mu.Unlock()

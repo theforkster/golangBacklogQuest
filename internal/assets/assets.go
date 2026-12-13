@@ -7,3 +7,8 @@ import _ "embed"
 //
 //go:embed icon.ico
 var Icon []byte
+
+// IconPNG is the same icon as a PNG, for the Windows notification registration.
+//
+//go:embed icon.png
+var IconPNG []byte

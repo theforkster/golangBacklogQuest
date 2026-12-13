@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+
 	"fyne.io/systray"
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/assets"
@@ -18,9 +20,16 @@ import (
 var providers = []games.Provider{steam.Provider{}, gog.Provider{}, epic.Provider{}, custom.Provider{}}
 
 func main() {
+	// "launcher.exe --unregister" removes the per-user notification registration.
+	if len(os.Args) > 1 && os.Args[1] == "--unregister" {
+		platform.UnregisterApp()
+		return
+	}
 	if platform.AlreadyRunning() {
 		return
 	}
+	// Best effort: without it notifications fall back to showing the exe name.
+	platform.RegisterApp("Random Steam Launcher", assets.IconPNG)
 	systray.Run(onReady, nil)
 }
 

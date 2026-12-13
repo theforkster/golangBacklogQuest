@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Backlog - Random Steam Launcher</title>
+<title>Backlog Quest Launcher</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 /* Each store tab re-themes the page with that platform's colours. */
@@ -52,22 +52,47 @@ li .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 li .c{font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 li .acts{display:flex;gap:4px;justify-content:flex-end}
 .inst{justify-self:start;font-size:10px;border-radius:3px;padding:1px 5px;white-space:nowrap;background:#2f6b3a;color:#d6f5dc;text-align:center}
+.inst{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.inst.plat{background:var(--panel);color:var(--text)}
 .inst.no{background:var(--dark);color:#8a98a6}
 .badge{font-size:9px;text-transform:uppercase;border-radius:3px;padding:1px 4px;margin-right:6px;color:#111}
 .badge.steam{background:#66c0f4}.badge.gog{background:#b866d1}.badge.epic{background:#2a95ff;color:#fff}.badge.custom{background:#e2b04a}
 .empty{padding:12px;opacity:.6}
+/* In-page confirm dialog (the browser's own confirm() is titled with the page address). */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:10}
+#modal .box{background:var(--bg);border:1px solid var(--accent);border-radius:6px;min-width:340px;max-width:480px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+#modal .mt{background:var(--dark);color:var(--accent);padding:10px 16px;font-weight:600;border-radius:6px 6px 0 0}
+#modal .mm{padding:18px 16px}
+#modal .mb{display:flex;gap:8px;justify-content:flex-end;padding:0 16px 14px}
+#modal .mb button.ok{background:var(--accent);color:var(--onaccent)}
+.rules{flex-wrap:wrap;row-gap:6px;column-gap:6px;margin:0 12px 8px;padding:8px;background:var(--dark);border-radius:3px}
+.rules .rl{font-size:12px;opacity:.8;margin-left:8px}.rules .rl:first-child{margin-left:0}
+.rules input[type=number]{width:68px;padding:3px 6px}.rules select{padding:3px 6px}
+.rules label{font-size:12px;margin-left:8px;white-space:nowrap}
+#rCount{font-size:12px;margin-left:auto;opacity:.9}
+#rNote{flex-basis:100%;font-size:11px;opacity:.6}
 </style></head><body data-store="steam">
+<div id="modal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="mt" id="mTitle">Random Steam Launcher</div><div class="mm" id="mMsg"></div><div class="mb"><button id="mNo">Cancel</button><button id="mYes" class="ok">OK</button></div></div></div>
 <header><h1>Backlog</h1><span id="status"></span></header>
 <main>
  <section><h2>Your library</h2>
   <div id="tabs"><button data-s="steam">Steam</button><button data-s="gog">GOG</button><button data-s="epic">Epic</button><button data-s="custom">Custom</button></div>
   <div class="bar" id="conn"><button id="connBtn">Connect</button><span id="connMsg"></span><button id="discBtn" style="margin-left:auto">Disconnect</button></div>
   <div class="bar" id="acct"><input id="acctIn" placeholder="Steam profile name or SteamID64" style="flex:1"><button id="acctBtn">Connect</button></div>
-  <div class="bar" id="custom"><input id="cName" placeholder="Name" style="width:30%"><input id="cPath" placeholder="Path to the game's file" style="flex:1"><button id="cBrowse">Browse...</button><button id="cAdd">Add game</button></div>
-  <div class="tools"><input id="search" placeholder="Search games..." style="flex:1"><label><input type="checkbox" id="onlyInst"> Installed only</label></div>
+  <div class="bar" id="custom"><select id="cType" title="PC games launch from a file; console games just show a reminder of what to play"><option value="pc">PC game</option><option value="console">Console game</option></select><input id="cName" placeholder="Name" style="width:28%"><input id="cPath" placeholder="Path to the game's file" style="flex:1"><input id="cPlat" list="platforms" placeholder="Console (e.g. Nintendo Switch)" style="flex:1;display:none"><datalist id="platforms"><option value="Nintendo Switch"><option value="Nintendo Switch 2"><option value="PlayStation 5"><option value="PlayStation 4"><option value="PlayStation 3"><option value="PlayStation 2"><option value="PlayStation"><option value="Xbox Series X|S"><option value="Xbox One"><option value="Xbox 360"><option value="Xbox"><option value="Wii U"><option value="Wii"><option value="GameCube"><option value="Nintendo 64"><option value="SNES"><option value="NES"><option value="Game Boy"><option value="Nintendo 3DS"><option value="Nintendo DS"><option value="PlayStation Vita"><option value="PSP"><option value="Sega Genesis"><option value="Dreamcast"></datalist><button id="cBrowse">Browse...</button><button id="cAdd">Add game</button></div>
+  <div class="tools"><input id="search" placeholder="Search games..." style="flex:1"><label><input type="checkbox" id="onlyInst"> Installed only</label><button id="addAll" title="Add every game currently shown to the backlog">Add all to backlog</button><button id="rulesBtn" title="Add games that match conditions">Add by rules...</button></div>
+  <div class="bar rules" id="rules">
+   <span class="rl">Playtime (h)</span><input id="rMinH" type="number" min="0" step="any" placeholder="min"><input id="rMaxH" type="number" min="0" step="any" placeholder="max">
+   <span class="rl">Last played</span><select id="rLast"><option value="any">Any time</option><option value="never">Never played</option><option value="older">Not played for at least</option><option value="within">Played within</option></select><input id="rDays" type="number" min="0" placeholder="days">
+   <span class="rl">Achievements (%)</span><input id="rMinA" type="number" min="0" max="100" placeholder="min"><input id="rMaxA" type="number" min="0" max="100" placeholder="max">
+   <span class="rl">Installed</span><select id="rInst"><option value="any">Any</option><option value="yes">Installed</option><option value="no">Not installed</option></select>
+   <label><input type="checkbox" id="rAll"> All stores</label>
+   <span id="rCount"></span><button id="rAdd">Add matching</button>
+   <span id="rNote">Empty fields are ignored. A game with no data for a condition you set (e.g. no achievements) doesn't match it.</span>
+  </div>
   <div id="msg" hidden></div>
   <div class="scroll"><div class="head cols" id="libHead"></div><ul id="owned"></ul></div></section>
- <section><h2>Backlog (<span id="cnt">0</span>)</h2>
+ <section><h2 style="display:flex;align-items:center;gap:8px">Backlog (<span id="cnt">0</span>)<span style="margin-left:auto;display:flex;gap:6px"><button id="undoBtn" style="display:none">Undo</button><button id="clearBtn" title="Remove every game from the backlog">Remove all</button></span></h2>
   <div class="scroll"><div class="head cols" id="blHead"></div><ul id="backlog"></ul></div></section>
 </main>
 <script>
@@ -85,6 +110,18 @@ async function api(path,body){
 }
 function el(t,cls,txt){const e=document.createElement(t);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
 const key=(s,i)=>s+":"+i;
+let modalDone=null;
+function askConfirm(message,okLabel){ // resolves true/false; Esc/click outside cancels, Enter confirms
+  return new Promise(resolve=>{
+    if(modalDone)modalDone(false);
+    $("mMsg").textContent=message;$("mYes").textContent=okLabel||"OK";$("modal").style.display="flex";$("mYes").focus();
+    modalDone=v=>{$("modal").style.display="none";modalDone=null;resolve(v)};
+  });
+}
+$("mYes").onclick=()=>modalDone&&modalDone(true);
+$("mNo").onclick=()=>modalDone&&modalDone(false);
+$("modal").onclick=e=>{if(e.target===$("modal")&&modalDone)modalDone(false)};
+document.addEventListener("keydown",e=>{if(!modalDone)return;if(e.key==="Escape")modalDone(false);else if(e.key==="Enter"&&e.target!==$("mNo")){e.preventDefault();modalDone(true)}});
 function fmtHours(m){return m<60?m+" min":(m/60).toFixed(m<600?1:0)+" h"}
 function ago(ts){
   const d=Math.floor((Date.now()/1000-ts)/86400);
@@ -140,19 +177,26 @@ function buildHead(box,st,rerender){
 function row(g,acts){
   const li=el("li","cols");
   li.append(el("span","n",g.name),el("span","c",playedText(g)),el("span","c",lastText(g)),el("span","c",achText(g)),
-    g.installed===undefined?el("span"):el("span","inst"+(g.installed?"":" no"),g.installed?"Installed":"Not installed"));
+    g.platform?el("span","inst plat",g.platform):g.installed===undefined?el("span"):el("span","inst"+(g.installed?"":" no"),g.installed?"Installed":"Not installed"));
+  if(g.platform)li.children[4].title=g.platform+" (console game: Play shows a reminder)";
   const a=el("span","acts");acts.forEach(b=>a.append(b));li.append(a);
   if(g.store)li.firstChild.prepend(el("span","badge "+g.store,g.store));
   return li;
 }
 function btn(t,f,dis){const b=el("button",null,t);b.onclick=f;if(dis)b.disabled=true;return b}
-async function launch(s,id,name){const r=await api("/api/launch",{store:s,id:id});$("status").textContent=r.error||("Launching "+name)}
+async function launch(s,id,name){
+  const r=await api("/api/launch",{store:s,id:id}),info=(lib[s]||{})[id];
+  $("status").textContent=r.error||(info&&info.platform?"Play "+name+" on "+info.platform:"Launching "+name);
+}
+function visibleList(){
+  const q=$("search").value.toLowerCase();
+  return owned.filter(g=>g.name.toLowerCase().includes(q)&&(!$("onlyInst").checked||g.installed));
+}
 function renderOwned(){
   buildHead($("libHead"),sortLib,renderOwned);
   const q=$("search").value.toLowerCase(),inB=new Set(backlog.map(b=>key(b.store,b.id))),ul=$("owned");
   ul.replaceChildren();
-  let list=owned.filter(g=>g.name.toLowerCase().includes(q)&&(!$("onlyInst").checked||g.installed));
-  sorted(list,sortLib).forEach(g=>{
+  sorted(visibleList(),sortLib).forEach(g=>{
     const has=inB.has(key(store,g.id));
     const acts=[btn("Play",()=>launch(store,g.id,g.name)),btn(has?"Added":"Add",async()=>{
       const r=await api("/api/backlog/add",{store:store,id:g.id,name:g.name});
@@ -171,7 +215,56 @@ function renderBacklog(){
       const r=await api("/api/backlog/remove",{store:g.store,id:g.id});if(Array.isArray(r)){backlog=r;render()}})]));
   });
 }
-function render(){renderOwned();renderBacklog()}
+function render(){renderOwned();renderBacklog();updatePreview()}
+
+// ---- bulk add ----
+const inBacklog=(s,id)=>backlog.some(b=>b.store===s&&b.id===id);
+async function addMany(items){ // items: [{store,id,name}]
+  const r=await api("/api/backlog/addmany",{entries:items});
+  if(Array.isArray(r)){const before=backlog.length;backlog=r;render();$("status").textContent="Added "+(r.length-before)+" game"+(r.length-before===1?"":"s")+" to the backlog"}
+  else $("status").textContent=r.error;
+}
+// Rules. Empty fields mean "no limit"; a game with no data for a rule that is set never matches it.
+function readRules(){
+  const num=id=>{const v=$(id).value.trim();const n=Number(v);return v===""||isNaN(n)?null:n};
+  return {minH:num("rMinH"),maxH:num("rMaxH"),last:$("rLast").value,days:num("rDays"),minA:num("rMinA"),maxA:num("rMaxA"),inst:$("rInst").value};
+}
+function matchRules(g,r,nowSec){
+  const hours=(g.playtime_minutes||0)/60;
+  if(r.minH!==null||r.maxH!==null){
+    if(!g.stats)return false;
+    if(r.minH!==null&&hours<r.minH)return false;
+    if(r.maxH!==null&&hours>r.maxH)return false;
+  }
+  const unplayed=g.stats&&!(g.last_played>0)&&!(g.playtime_minutes>0);
+  const days=g.last_played>0?(nowSec-g.last_played)/86400:null;
+  if(r.last==="never"&&!unplayed)return false;
+  if(r.last==="older"&&r.days!==null&&!(unplayed||(days!==null&&days>=r.days)))return false;
+  if(r.last==="within"&&r.days!==null&&!(days!==null&&days<=r.days))return false;
+  if(r.minA!==null||r.maxA!==null){
+    if(!(g.ach_total>0))return false;
+    const p=pct(g)*100;
+    if(r.minA!==null&&p<r.minA)return false;
+    if(r.maxA!==null&&p>r.maxA)return false;
+  }
+  if(r.inst==="yes"&&!g.installed)return false;
+  if(r.inst==="no"&&g.installed)return false;
+  return true;
+}
+function ruleMatches(){
+  const r=readRules(),now=Date.now()/1000,out=[];
+  const add=(s,g)=>{if(matchRules(g,r,now))out.push({store:s,id:g.id,name:g.name})};
+  if($("rAll").checked){for(const s in lib)for(const id in lib[s])add(s,lib[s][id])}
+  else owned.forEach(g=>add(store,g));
+  return out;
+}
+function updatePreview(){
+  if(!$("rules").style.display||$("rules").style.display==="none")return;
+  const fresh=ruleMatches().filter(e=>!inBacklog(e.store,e.id));
+  $("rCount").textContent=fresh.length+" new game"+(fresh.length===1?"":"s")+" match";
+  $("rAdd").disabled=fresh.length===0;
+  $("rAdd").textContent=fresh.length?"Add "+fresh.length+" to backlog":"Add matching";
+}
 function showMsg(t){$("msg").textContent=t||"";$("msg").hidden=!t}
 function remember(s,list){lib[s]={};list.forEach(g=>lib[s][g.id]=g)}
 async function preload(){ // fill the cache for the other stores so backlog rows show stats
@@ -214,6 +307,29 @@ function pollAuth(s){
   },1500);
 }
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{store=b.dataset.s;loadOwned()});
+$("rulesBtn").onclick=()=>{const r=$("rules");r.style.display=r.style.display==="flex"?"none":"flex";updatePreview()};
+document.querySelectorAll("#rules input,#rules select").forEach(e=>{e.oninput=updatePreview;e.onchange=updatePreview});
+$("rAdd").onclick=()=>addMany(ruleMatches().filter(e=>!inBacklog(e.store,e.id)));
+$("addAll").onclick=async()=>{
+  const fresh=visibleList().filter(g=>!inBacklog(store,g.id)).map(g=>({store:store,id:g.id,name:g.name}));
+  if(!fresh.length){$("status").textContent="Everything shown is already in your backlog";return}
+  if(fresh.length>=10&&!await askConfirm("Add "+fresh.length+" games to your backlog?","Add"))return;
+  addMany(fresh);
+};
+let undoTimer=null,undoEntries=[];
+function hideUndo(){clearTimeout(undoTimer);$("undoBtn").style.display="none";undoEntries=[]}
+$("clearBtn").onclick=async()=>{
+  if(!backlog.length){$("status").textContent="The backlog is already empty";return}
+  const n=backlog.length;
+  if(!await askConfirm("Remove all "+n+" game"+(n===1?"":"s")+" from your backlog?","Remove all"))return;
+  const saved=backlog.slice();
+  const r=await api("/api/backlog/clear",{});
+  if(!Array.isArray(r)){$("status").textContent=r.error;return}
+  backlog=r;render();$("status").textContent="Removed "+n+" game"+(n===1?"":"s")+" from the backlog";
+  undoEntries=saved;$("undoBtn").style.display="";
+  clearTimeout(undoTimer);undoTimer=setTimeout(hideUndo,20000);
+};
+$("undoBtn").onclick=async()=>{const e=undoEntries;hideUndo();await addMany(e)};
 $("search").oninput=renderOwned;$("onlyInst").onchange=renderOwned;
 $("connBtn").onclick=async()=>{const r=await api("/api/auth/start",{store:store});if(r.error)showMsg(r.error);else{$("connMsg").textContent="Waiting for sign-in window...";pollAuth(store)}};
 $("discBtn").onclick=async()=>{await api("/api/auth/logout",{store:store});loadOwned()};
@@ -222,10 +338,13 @@ $("cBrowse").onclick=async()=>{
   const r=await api("/api/custom/pick",{});
   if(r.path){$("cPath").value=r.path;if(!$("cName").value)$("cName").value=r.path.replace(/^.*[\\\/]/,"").replace(/\.[^.]*$/,"")}
 };
+function syncType(){const c=$("cType").value==="console";$("cPath").style.display=c?"none":"";$("cBrowse").style.display=c?"none":"";$("cPlat").style.display=c?"":"none"}
+$("cType").onchange=syncType;
 $("cAdd").onclick=async()=>{
-  const r=await api("/api/custom/add",{name:$("cName").value,path:$("cPath").value});
+  const c=$("cType").value==="console";
+  const r=await api("/api/custom/add",c?{name:$("cName").value,platform:$("cPlat").value}:{name:$("cName").value,path:$("cPath").value});
   if(r.error){showMsg(r.error);return}
-  $("cName").value="";$("cPath").value="";loadOwned();
+  showMsg("");$("cName").value="";$("cPath").value="";loadOwned(); // keep the console name so several games for one console are quick to add
 };
 (async()=>{const p=await api("/api/prefs");if(p.col_widths)for(const k in p.col_widths)setW(k,p.col_widths[k]);
   const b=await api("/api/backlog");backlog=Array.isArray(b)?b:[];render();loadOwned();preload();setInterval(()=>api("/api/ping",{}),5000)})();

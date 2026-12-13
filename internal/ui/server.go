@@ -129,6 +129,8 @@ func (s *uiServer) routes() http.Handler {
 	mux.HandleFunc("GET /api/owned", s.api(s.handleOwned))
 	mux.HandleFunc("GET /api/backlog", s.api(s.handleBacklog))
 	mux.HandleFunc("POST /api/backlog/add", s.api(s.handleAdd))
+	mux.HandleFunc("POST /api/backlog/addmany", s.api(s.handleAddMany))
+	mux.HandleFunc("POST /api/backlog/clear", s.api(s.handleClear))
 	mux.HandleFunc("POST /api/backlog/remove", s.api(s.handleRemove))
 	mux.HandleFunc("POST /api/launch", s.api(s.handleLaunch))
 	mux.HandleFunc("POST /api/account", s.api(s.handleAccount))
@@ -366,6 +368,44 @@ func (s *uiServer) handleAdd(w http.ResponseWriter, r *http.Request) {
 	s.handleBacklog(w, r)
 }
 
+const maxAddMany = 10000
+
+// handleAddMany adds a batch of games (Add all / Add by rules). Every entry
+// is validated like a single add; one bad entry rejects the whole request.
+func (s *uiServer) handleAddMany(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+	var req struct {
+		Entries []backlog.Entry `json:"entries"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, errors.New("bad request"))
+		return
+	}
+	if len(req.Entries) > maxAddMany {
+		writeErr(w, 400, errors.New("too many games at once"))
+		return
+	}
+	for _, e := range req.Entries {
+		if !backlog.ValidEntry(e) || strings.TrimSpace(e.Name) == "" {
+			writeErr(w, 400, errors.New("invalid game in list"))
+			return
+		}
+	}
+	if err := backlog.AddMany(req.Entries); err != nil {
+		writeErr(w, 500, err)
+		return
+	}
+	s.handleBacklog(w, r)
+}
+
+func (s *uiServer) handleClear(w http.ResponseWriter, r *http.Request) {
+	if err := backlog.Clear(); err != nil {
+		writeErr(w, 500, err)
+		return
+	}
+	s.handleBacklog(w, r)
+}
+
 func (s *uiServer) handleRemove(w http.ResponseWriter, r *http.Request) {
 	e, err := decodeEntry(r)
 	if err == nil {
@@ -482,14 +522,15 @@ func (s *uiServer) handlePick(w http.ResponseWriter, r *http.Request) {
 
 func (s *uiServer) handleCustomAdd(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
+		Name     string `json:"name"`
+		Path     string `json:"path"`
+		Platform string `json:"platform"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, errors.New("bad request"))
 		return
 	}
-	g, err := custom.Add(req.Name, req.Path)
+	g, err := custom.Add(req.Name, req.Path, req.Platform)
 	if err != nil {
 		writeErr(w, 400, err)
 		return

@@ -23,6 +23,7 @@ type OwnedGame struct {
 	AchDone         int    `json:"ach_done"`    // achievements unlocked
 	AchTotal        int    `json:"ach_total"`   // 0 = no/unknown achievement data
 	Installed       bool   `json:"installed"`
+	Platform        string `json:"platform,omitempty"` // set for console games (no executable)
 }
 
 // Provider finds installed games for one store. A store that isn't installed

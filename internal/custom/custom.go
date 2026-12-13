@@ -23,10 +23,14 @@ import (
 type Game struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
-	Path       string `json:"path"`
+	Path       string `json:"path"`               // empty for console games
+	Platform   string `json:"platform,omitempty"` // e.g. "Nintendo Switch"; set only for console games
 	LastPlayed int64  `json:"last_played,omitempty"`
 	Minutes    int    `json:"minutes,omitempty"`
 }
+
+// notify shows a desktop notification; replaced in tests.
+var notify = platform.Notify
 
 var idRe = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
@@ -99,21 +103,53 @@ func List() ([]Game, error) {
 	return loadLocked()
 }
 
-// Add validates the path (must be an existing absolute file) and saves a new game.
-func Add(name, path string) (Game, error) {
-	name, path = strings.TrimSpace(name), strings.TrimSpace(strings.Trim(strings.TrimSpace(path), `"`))
-	if name == "" {
+// IsConsole reports whether this is a console game: it has no file to run, so
+// "launching" it only shows a notification saying what to play and where.
+func (g Game) IsConsole() bool { return g.Platform != "" }
+
+const maxName = 100
+
+// cleanText trims and rejects control characters and over-long text.
+func cleanText(s string, max int) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" || len([]rune(s)) > max {
+		return "", false
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return "", false
+		}
+	}
+	return s, true
+}
+
+// Add saves a new custom game. With a platform it is a console game and the
+// path is ignored; otherwise the path must be an existing absolute file.
+func Add(name, path, platform string) (Game, error) {
+	name, ok := cleanText(name, maxName)
+	if !ok {
 		return Game{}, errors.New("enter a name")
 	}
-	if !filepath.IsAbs(path) {
-		return Game{}, errors.New("enter the full path to the game's file")
-	}
-	if st, err := os.Stat(path); err != nil || st.IsDir() {
-		return Game{}, errors.New("that file doesn't exist")
+	g := Game{Name: name}
+	if strings.TrimSpace(platform) != "" {
+		p, ok := cleanText(platform, 40)
+		if !ok {
+			return Game{}, errors.New("enter a valid console name")
+		}
+		g.Platform = p
+	} else {
+		path = strings.TrimSpace(strings.Trim(strings.TrimSpace(path), `"`))
+		if !filepath.IsAbs(path) {
+			return Game{}, errors.New("enter the full path to the game's file")
+		}
+		if st, err := os.Stat(path); err != nil || st.IsDir() {
+			return Game{}, errors.New("that file doesn't exist")
+		}
+		g.Path = filepath.Clean(path)
 	}
 	b := make([]byte, 6)
 	rand.Read(b)
-	g := Game{ID: hex.EncodeToString(b), Name: name, Path: filepath.Clean(path)}
+	g.ID = hex.EncodeToString(b)
 	mu.Lock()
 	defer mu.Unlock()
 	list, err := loadLocked()
@@ -168,6 +204,10 @@ func Owned() ([]games.OwnedGame, error) {
 	}
 	out := make([]games.OwnedGame, 0, len(list))
 	for _, g := range list {
+		if g.IsConsole() { // always available to play; we can't track play time on a console
+			out = append(out, games.OwnedGame{ID: g.ID, Name: g.Name, Installed: true, Platform: g.Platform})
+			continue
+		}
 		out = append(out, games.OwnedGame{ID: g.ID, Name: g.Name, PlaytimeMinutes: g.Minutes, LastPlayed: g.LastPlayed, Stats: true, Installed: exists(g.Path)})
 	}
 	return out, nil
@@ -184,8 +224,11 @@ func (Provider) Installed() ([]games.Game, error) {
 	}
 	var out []games.Game
 	for _, g := range list {
-		if exists(g.Path) {
-			id := g.ID
+		id := g.ID
+		switch {
+		case g.IsConsole():
+			out = append(out, games.Game{Store: "custom", ID: id, Name: g.Name + " (" + g.Platform + ")", Launch: func() error { return Launch(id) }})
+		case exists(g.Path):
 			out = append(out, games.Game{Store: "custom", ID: id, Name: g.Name, Launch: func() error { return Launch(id) }})
 		}
 	}
@@ -206,6 +249,9 @@ func Launch(id string) error {
 	for _, g := range list {
 		if g.ID != id {
 			continue
+		}
+		if g.IsConsole() {
+			return notify("The Wheel has spoken!", g.Name+" on "+g.Platform)
 		}
 		if !exists(g.Path) {
 			return errors.New("game file not found: " + g.Path)

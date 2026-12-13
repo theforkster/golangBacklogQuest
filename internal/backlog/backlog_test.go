@@ -46,3 +46,30 @@ func TestValidEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestAddMany(t *testing.T) {
+	defer SetPath(filepath.Join(t.TempDir(), "b.json"))()
+	Add(Entry{"steam", "620", "Portal 2"})
+	err := AddMany([]Entry{{"steam", "620", "Portal 2"}, {"steam", "10", "CS"}, {"gog", "10", "Other"}, {"steam", "10", "CS"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, _ := Load()
+	if len(l) != 3 || l[0].ID != "620" || l[1].ID != "10" || l[2].Store != "gog" {
+		t.Fatalf("got %v", l)
+	}
+}
+
+func TestClear(t *testing.T) {
+	defer SetPath(filepath.Join(t.TempDir(), "b.json"))()
+	Add(Entry{"steam", "620", "Portal 2"})
+	if err := Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := Load(); err != nil || len(l) != 0 {
+		t.Fatalf("got %v %v", l, err)
+	}
+	if err := Clear(); err != nil { // clearing an empty backlog is fine
+		t.Fatal(err)
+	}
+}

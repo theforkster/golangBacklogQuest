@@ -30,6 +30,8 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 
 ## Layout
 - `cmd/launcher/main.go`: entry point; tray icon, menu, click handling, provider list
+- `cmd/launcher/versioninfo.json` + `generate.go` + `resource_windows_amd64.syso`: exe icon and "Random Steam Launcher"
+  name (shown in Task Manager and notifications). Regenerate with `go generate ./cmd/launcher` after editing; commit the .syso
 - `internal/games`: `Game`, `Provider`, `PickRandom`
 - `internal/steam`: Steam provider (`steam.go`: libraries, manifests, filtering, `Launch`);
   Web API (library, achievements) + `loginusers.vdf` account detection (`api.go`)
@@ -37,7 +39,8 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 - `internal/gog`: installed games (registry), owned library + sign-in (unofficial GOG API),
   play stats from GOG Galaxy's local `galaxy-2.0.db` (pure-Go SQLite, read-only; also achievements)
 - `internal/epic`: installed games (launcher manifests), owned library + sign-in + playtime (unofficial Epic API)
-- `internal/custom`: user-added games (any exe/shortcut), stored in `%APPDATA%\RandomSteamLauncher\custom.json`;
+- `internal/custom`: user-added games: PC games (any exe/shortcut) and console games (name + console, no file;
+  "launching" shows a Windows notification via `platform.Notify`), stored in `%APPDATA%\RandomSteamLauncher\custom.json`;
   last played / play time tracked by this app only
 - `internal/auth`: DPAPI-encrypted OAuth token store (`%APPDATA%\RandomSteamLauncher\accounts.bin`)
 - `internal/backlog`: backlog JSON in `%APPDATA%\RandomSteamLauncher\backlog.json`,
@@ -48,7 +51,8 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
   `login_webview2.go` store sign-in window
   (needs the Edge WebView2 runtime); `window_other.go` stub off Windows
 - `internal/platform`: Steam path from registry, `ShellExecute` for URLs,
-  single-instance mutex, native file picker (Windows); stubs so tests run elsewhere
+  single-instance mutex, native file picker, notifications, per-user app registration
+  (`HKCU\Software\Classes\AppUserModelId\RandomSteamLauncher`, removed by `launcher.exe --unregister`) (Windows); stubs so tests run elsewhere
 - `internal/assets`: embedded multi-size tray icon (`icon.ico`, 16/24/32/48)
 
 ## Steam facts

@@ -136,3 +136,85 @@ func TestCustomGamesAPI(t *testing.T) {
 		t.Fatalf("removed game still in backlog: %v", l)
 	}
 }
+
+func TestAddManyEndpoint(t *testing.T) {
+	defer backlog.SetPath(filepath.Join(t.TempDir(), "backlog.json"))()
+	s, err := startUIServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	post := func(body string) int {
+		req, _ := http.NewRequest("POST", "http://"+s.addr+"/api/backlog/addmany", strings.NewReader(body))
+		req.Header.Set("X-Token", s.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if c := post(`{"entries":[{"store":"steam","id":"620","name":"Portal 2"},{"store":"gog","id":"5","name":"G"}]}`); c != 200 {
+		t.Fatalf("good batch: %d", c)
+	}
+	if c := post(`{"entries":[{"store":"steam","id":"7","name":"ok"},{"store":"steam","id":"x;y","name":"bad"}]}`); c != 400 {
+		t.Fatalf("batch with a bad entry: %d", c)
+	}
+	if l, _ := backlog.Load(); len(l) != 2 {
+		t.Fatalf("bad batch must add nothing, got %v", l)
+	}
+}
+
+func TestClearEndpoint(t *testing.T) {
+	defer backlog.SetPath(filepath.Join(t.TempDir(), "backlog.json"))()
+	backlog.Add(backlog.Entry{Store: "steam", ID: "620", Name: "Portal 2"})
+	s, err := startUIServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	req, _ := http.NewRequest("POST", "http://"+s.addr+"/api/backlog/clear", nil)
+	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != 403 { // no token
+		t.Fatalf("no token: %d", resp.StatusCode)
+	}
+	req.Header.Set("X-Token", s.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("clear: %v %v", resp, err)
+	}
+	if l, _ := backlog.Load(); len(l) != 0 {
+		t.Fatalf("not cleared: %v", l)
+	}
+}
+
+func TestConsoleGameAPI(t *testing.T) {
+	dir := t.TempDir()
+	defer backlog.SetPath(filepath.Join(dir, "backlog.json"))()
+	defer custom.SetPath(filepath.Join(dir, "custom.json"))()
+	s, err := startUIServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	call := func(method, path, body string) (int, string) {
+		req, _ := http.NewRequest(method, "http://"+s.addr+path, strings.NewReader(body))
+		req.Header.Set("X-Token", s.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if c, _ := call("POST", "/api/custom/add", `{"name":"Zelda"}`); c != 400 {
+		t.Fatalf("no path and no console: %d", c)
+	}
+	c, b := call("POST", "/api/custom/add", `{"name":"Zelda","platform":"Nintendo Switch"}`)
+	if c != 200 {
+		t.Fatalf("add console: %d %s", c, b)
+	}
+	if _, b := call("GET", "/api/owned?store=custom", ""); !strings.Contains(b, `"platform":"Nintendo Switch"`) || !strings.Contains(b, `"installed":true`) {
+		t.Fatalf("owned: %s", b)
+	}
+}
