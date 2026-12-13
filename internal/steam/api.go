@@ -1,9 +1,12 @@
-package main
+package steam
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/platform"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/vdf"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,25 +15,19 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-// steamAPIBase can be overridden in tests.
-var steamAPIBase = "https://api.steampowered.com"
+// apiBase can be overridden in tests.
+var apiBase = "https://api.steampowered.com"
 
-var steamHTTP = &http.Client{Timeout: 10 * time.Second}
-
-// OwnedGame is a game in the user's Steam library (installed or not).
-type OwnedGame struct {
-	AppID           string `json:"appid"`
-	Name            string `json:"name"`
-	PlaytimeMinutes int    `json:"playtime_minutes"`
-}
+var httpClient = &http.Client{Timeout: 10 * time.Second}
 
 var steamID64Re = regexp.MustCompile(`^\d{17}$`)
 
 func steamGet(path string, q url.Values, v any) error {
-	resp, err := steamHTTP.Get(steamAPIBase + path + "?" + q.Encode())
+	resp, err := httpClient.Get(apiBase + path + "?" + q.Encode())
 	if err != nil {
 		// Strip the URL (it contains the API key) from the error.
 		var ue *url.Error
@@ -50,9 +47,9 @@ func steamGet(path string, q url.Values, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
-// fetchOwnedGames lists every game on the account. The profile's game details
+// FetchOwnedGames lists every game on the account. The profile's game details
 // must be public, otherwise Steam returns an empty response.
-func fetchOwnedGames(key, steamID string) ([]OwnedGame, error) {
+func FetchOwnedGames(key, steamID string) ([]games.OwnedGame, error) {
 	if key == "" {
 		return nil, errors.New("STEAM_API_KEY not set (put it in .env)")
 	}
@@ -62,9 +59,10 @@ func fetchOwnedGames(key, steamID string) ([]OwnedGame, error) {
 	var r struct {
 		Response struct {
 			Games []struct {
-				AppID    uint64 `json:"appid"`
-				Name     string `json:"name"`
-				Playtime int    `json:"playtime_forever"`
+				AppID      uint64 `json:"appid"`
+				Name       string `json:"name"`
+				Playtime   int    `json:"playtime_forever"`
+				LastPlayed int64  `json:"rtime_last_played"`
 			} `json:"games"`
 		} `json:"response"`
 	}
@@ -75,20 +73,20 @@ func fetchOwnedGames(key, steamID string) ([]OwnedGame, error) {
 	if len(r.Response.Games) == 0 {
 		return nil, errors.New("no games returned: set your Steam profile's game details to public")
 	}
-	var out []OwnedGame
+	var out []games.OwnedGame
 	for _, g := range r.Response.Games {
 		id := strconv.FormatUint(g.AppID, 10)
-		if g.Name == "" || isSteamTool(id, g.Name) {
+		if g.Name == "" || IsTool(id, g.Name) {
 			continue
 		}
-		out = append(out, OwnedGame{AppID: id, Name: g.Name, PlaytimeMinutes: g.Playtime})
+		out = append(out, games.OwnedGame{ID: id, Name: g.Name, PlaytimeMinutes: g.Playtime, LastPlayed: g.LastPlayed, Stats: true})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
 }
 
-// resolveVanity turns a profile name (or a SteamID64) into a SteamID64.
-func resolveVanity(key, name string) (string, error) {
+// ResolveVanity turns a profile name (or a SteamID64) into a SteamID64.
+func ResolveVanity(key, name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if steamID64Re.MatchString(name) {
 		return name, nil
@@ -114,7 +112,7 @@ func resolveVanity(key, name string) (string, error) {
 // parseLoginUsers returns the SteamID64 of the most recently used account in
 // config/loginusers.vdf, falling back to the only/first account listed.
 func parseLoginUsers(src string) (string, error) {
-	v, err := parseVDF(src)
+	v, err := vdf.Parse(src)
 	if err != nil {
 		return "", err
 	}
@@ -137,9 +135,9 @@ func parseLoginUsers(src string) (string, error) {
 	return first, nil
 }
 
-// detectSteamID finds the locally logged-in Steam account.
-func detectSteamID() (string, error) {
-	root, err := steamPath()
+// DetectSteamID finds the locally logged-in Steam account.
+func DetectSteamID() (string, error) {
+	root, err := platform.SteamPath()
 	if err != nil {
 		return "", err
 	}
@@ -148,4 +146,59 @@ func detectSteamID() (string, error) {
 		return "", err
 	}
 	return parseLoginUsers(string(data))
+}
+
+// Achievement progress for one game.
+type Achievements struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
+// FetchAchievements looks up achievement progress for the given appids, a few
+// at a time. Games without achievements (or with private stats) are omitted.
+// This is one API call per game, so callers should pass only games worth asking about.
+func FetchAchievements(key, steamID string, appids []string) map[string]Achievements {
+	out := map[string]Achievements{}
+	if key == "" || !steamID64Re.MatchString(steamID) {
+		return out
+	}
+	var (
+		mu  sync.Mutex
+		wg  sync.WaitGroup
+		sem = make(chan struct{}, 8)
+	)
+	for _, id := range appids {
+		if !ValidAppID(id) {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			var r struct {
+				Stats struct {
+					Success      bool `json:"success"`
+					Achievements []struct {
+						Achieved int `json:"achieved"`
+					} `json:"achievements"`
+				} `json:"playerstats"`
+			}
+			q := url.Values{"key": {key}, "steamid": {steamID}, "appid": {id}}
+			if steamGet("/ISteamUserStats/GetPlayerAchievements/v1/", q, &r) != nil || !r.Stats.Success || len(r.Stats.Achievements) == 0 {
+				return
+			}
+			a := Achievements{Total: len(r.Stats.Achievements)}
+			for _, x := range r.Stats.Achievements {
+				if x.Achieved == 1 {
+					a.Done++
+				}
+			}
+			mu.Lock()
+			out[id] = a
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out
 }

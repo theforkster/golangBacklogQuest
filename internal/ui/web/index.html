@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Backlog - Random Steam Launcher</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Each store tab re-themes the page with that platform's colours. */
+body{--bg:#1b2838;--panel:#2a475e;--dark:#171a21;--accent:#66c0f4;--text:#c7d5e0;--onaccent:#171a21}
+body[data-store=gog]{--bg:#1a1320;--panel:#3b2547;--dark:#120c17;--accent:#b866d1;--text:#e8dff0;--onaccent:#120c17}
+body[data-store=epic]{--bg:#16161a;--panel:#2b2b32;--dark:#0e0e10;--accent:#2a95ff;--text:#e6e6ea;--onaccent:#fff}
+body[data-store=custom]{--bg:#211e18;--panel:#4a4030;--dark:#16140f;--accent:#e2b04a;--text:#e8e1d2;--onaccent:#16140f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column;transition:background .2s}
+header{background:var(--dark);padding:10px 16px;display:flex;gap:12px;align-items:center}
+header h1{font-size:16px;margin:0;color:var(--accent);font-weight:600}
+#status{margin-left:auto;font-size:12px;opacity:.8}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,3fr) minmax(0,2fr);gap:12px;padding:12px;min-height:0}
+section{background:rgba(0,0,0,.18);border:1px solid var(--panel);border-radius:4px;display:flex;flex-direction:column;min-height:0}
+section h2{margin:0;padding:10px 12px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)}
+input,select{background:var(--dark);border:1px solid var(--panel);color:var(--text);padding:6px 8px;border-radius:3px;font:inherit}
+input:focus{outline:1px solid var(--accent)}
+button{background:var(--panel);color:var(--text);border:0;border-radius:3px;padding:4px 10px;cursor:pointer;font:inherit}
+button:hover{background:var(--accent);color:var(--onaccent)}
+button:disabled{opacity:.4;cursor:default;background:var(--panel);color:var(--text)}
+#tabs{display:flex;gap:4px;padding:0 12px 8px}
+#tabs button.on{background:var(--accent);color:var(--onaccent)}
+#tabs button[data-s=steam]{border-bottom:2px solid #66c0f4}
+#tabs button[data-s=gog]{border-bottom:2px solid #b866d1}
+#tabs button[data-s=epic]{border-bottom:2px solid #2a95ff}
+#tabs button[data-s=custom]{border-bottom:2px solid #e2b04a}
+.bar{display:none;padding:0 12px 8px;gap:6px;align-items:center}
+#msg{padding:4px 12px 8px;color:#e8a33d}
+.tools{display:flex;gap:8px;align-items:center;margin:0 12px 8px}
+.tools label{font-size:12px;white-space:nowrap}
+/* One column layout shared by both header bars and every row. Widths are
+   CSS variables so the header handles can resize them for all rows at once. */
+body{--w-played:84px;--w-last:150px;--w-ach:118px;--w-inst:100px;--w-acts:150px}
+.cols{display:grid;gap:8px;align-items:center;width:100%;
+ grid-template-columns:minmax(120px,1fr) var(--w-played) var(--w-last) var(--w-ach) var(--w-inst) var(--w-acts);
+ min-width:calc(120px + var(--w-played) + var(--w-last) + var(--w-ach) + var(--w-inst) + var(--w-acts) + 40px)}
+.scroll{flex:1;min-height:0;overflow:auto;padding:0 6px 6px}
+.head{position:sticky;top:0;z-index:2;padding:6px;background:var(--dark);border-radius:3px;font-size:12px}
+.hc{position:relative;min-width:0}
+.hc span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;user-select:none;opacity:.8}
+.hc span:hover,.hc span.on{opacity:1;color:var(--accent)}
+.rz{position:absolute;left:-7px;top:-6px;bottom:-6px;width:10px;cursor:col-resize;touch-action:none}
+.rz::after{content:"";position:absolute;left:4px;top:5px;bottom:5px;width:2px;background:var(--panel);border-radius:1px}
+.rz:hover::after,.rz:active::after{background:var(--accent)}
+ul{list-style:none;margin:0;padding:4px 0 0}
+li{padding:6px;border-radius:3px}
+li:hover{background:var(--panel)}
+li .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+li .c{font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+li .acts{display:flex;gap:4px;justify-content:flex-end}
+.inst{justify-self:start;font-size:10px;border-radius:3px;padding:1px 5px;white-space:nowrap;background:#2f6b3a;color:#d6f5dc;text-align:center}
+.inst.no{background:var(--dark);color:#8a98a6}
+.badge{font-size:9px;text-transform:uppercase;border-radius:3px;padding:1px 4px;margin-right:6px;color:#111}
+.badge.steam{background:#66c0f4}.badge.gog{background:#b866d1}.badge.epic{background:#2a95ff;color:#fff}.badge.custom{background:#e2b04a}
+.empty{padding:12px;opacity:.6}
+</style></head><body data-store="steam">
+<header><h1>Backlog</h1><span id="status"></span></header>
+<main>
+ <section><h2>Your library</h2>
+  <div id="tabs"><button data-s="steam">Steam</button><button data-s="gog">GOG</button><button data-s="epic">Epic</button><button data-s="custom">Custom</button></div>
+  <div class="bar" id="conn"><button id="connBtn">Connect</button><span id="connMsg"></span><button id="discBtn" style="margin-left:auto">Disconnect</button></div>
+  <div class="bar" id="acct"><input id="acctIn" placeholder="Steam profile name or SteamID64" style="flex:1"><button id="acctBtn">Connect</button></div>
+  <div class="bar" id="custom"><input id="cName" placeholder="Name" style="width:30%"><input id="cPath" placeholder="Path to the game's file" style="flex:1"><button id="cBrowse">Browse...</button><button id="cAdd">Add game</button></div>
+  <div class="tools"><input id="search" placeholder="Search games..." style="flex:1"><label><input type="checkbox" id="onlyInst"> Installed only</label></div>
+  <div id="msg" hidden></div>
+  <div class="scroll"><div class="head cols" id="libHead"></div><ul id="owned"></ul></div></section>
+ <section><h2>Backlog (<span id="cnt">0</span>)</h2>
+  <div class="scroll"><div class="head cols" id="blHead"></div><ul id="backlog"></ul></div></section>
+</main>
+<script>
+const T="__TOKEN__";
+let store="steam",backlog=[],pollTimer=null,owned=[];
+const lib={}; // store -> {id: game}, so backlog rows can show stats/installed state too
+const sortLib={key:"name",dir:1},sortBl={key:"order",dir:1};
+const COLS=[["name","Game Name"],["played","Game time"],["last","Time since last played"],["ach","Achievements"],["inst","Installed"]];
+const $=id=>document.getElementById(id);
+async function api(path,body){
+  const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:{"X-Token":T,"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({error:"bad response"}));
+  if(!r.ok&&!j.error)j.error="request failed";
+  return j;
+}
+function el(t,cls,txt){const e=document.createElement(t);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+const key=(s,i)=>s+":"+i;
+function fmtHours(m){return m<60?m+" min":(m/60).toFixed(m<600?1:0)+" h"}
+function ago(ts){
+  const d=Math.floor((Date.now()/1000-ts)/86400);
+  if(d<=0)return"today";if(d===1)return"yesterday";if(d<30)return d+" days ago";
+  if(d<365)return Math.floor(d/30)+" mo ago";return Math.floor(d/365)+" y ago";
+}
+const pct=g=>g&&g.ach_total>0?g.ach_done/g.ach_total:-1;
+const playedText=g=>g&&g.stats?(g.playtime_minutes>0?fmtHours(g.playtime_minutes):"—"):"";
+const lastText=g=>g&&g.stats?(g.last_played>0?ago(g.last_played):"—"):"";
+const achText=g=>g&&g.ach_total>0?g.ach_done+"/"+g.ach_total+" ("+Math.round(pct(g)*100)+"%)":"";
+// Each sort starts with its most useful direction (most played, most recent, highest %, installed first, A-Z).
+const CMP={
+  name:(a,b)=>a.name.localeCompare(b.name),
+  played:(a,b)=>(b.playtime_minutes||0)-(a.playtime_minutes||0),
+  last:(a,b)=>(b.last_played||0)-(a.last_played||0),
+  ach:(a,b)=>pct(b)-pct(a),
+  inst:(a,b)=>(b.installed?1:0)-(a.installed?1:0)
+};
+function sorted(list,st){
+  if(st.key==="order")return list;
+  const f=CMP[st.key];
+  return list.slice().sort((a,b)=>st.dir*f(a,b)||a.name.localeCompare(b.name));
+}
+const WDEF={played:84,last:150,ach:118,inst:100,acts:150};
+const widths=Object.assign({},WDEF);
+function setW(k,w){widths[k]=Math.max(40,Math.min(600,Math.round(w)));document.body.style.setProperty("--w-"+k,widths[k]+"px")}
+async function savePrefs(){await api("/api/prefs",{col_widths:widths})}
+function resizer(k){ // handle on the column's left edge: dragging left widens it (the name column absorbs the change)
+  const r=el("div","rz");r.title="Drag to resize (double-click to reset)";
+  r.onclick=e=>e.stopPropagation();
+  r.ondblclick=e=>{e.stopPropagation();setW(k,WDEF[k]);savePrefs()};
+  r.onpointerdown=e=>{
+    e.preventDefault();e.stopPropagation();try{r.setPointerCapture(e.pointerId)}catch(_){}
+    const x0=e.clientX,w0=widths[k];
+    r.onpointermove=ev=>setW(k,w0-(ev.clientX-x0));
+    r.onpointerup=()=>{r.onpointermove=r.onpointerup=null;savePrefs()};
+  };
+  return r;
+}
+function buildHead(box,st,rerender){
+  box.replaceChildren();
+  COLS.forEach(([k,label])=>{
+    const c=el("div","hc"),on=st.key===k;
+    const s=el("span",on?"on":"",label+(on?(st.dir===1?" \u25BC":" \u25B2"):""));
+    s.title=label;
+    s.onclick=()=>{if(on)st.dir=-st.dir;else{st.key=k;st.dir=1}rerender()};
+    c.append(s);
+    if(k!=="name")c.append(resizer(k));
+    box.append(c);
+  });
+  const last=el("div","hc");last.append(resizer("acts"));box.append(last);
+}
+function row(g,acts){
+  const li=el("li","cols");
+  li.append(el("span","n",g.name),el("span","c",playedText(g)),el("span","c",lastText(g)),el("span","c",achText(g)),
+    g.installed===undefined?el("span"):el("span","inst"+(g.installed?"":" no"),g.installed?"Installed":"Not installed"));
+  const a=el("span","acts");acts.forEach(b=>a.append(b));li.append(a);
+  if(g.store)li.firstChild.prepend(el("span","badge "+g.store,g.store));
+  return li;
+}
+function btn(t,f,dis){const b=el("button",null,t);b.onclick=f;if(dis)b.disabled=true;return b}
+async function launch(s,id,name){const r=await api("/api/launch",{store:s,id:id});$("status").textContent=r.error||("Launching "+name)}
+function renderOwned(){
+  buildHead($("libHead"),sortLib,renderOwned);
+  const q=$("search").value.toLowerCase(),inB=new Set(backlog.map(b=>key(b.store,b.id))),ul=$("owned");
+  ul.replaceChildren();
+  let list=owned.filter(g=>g.name.toLowerCase().includes(q)&&(!$("onlyInst").checked||g.installed));
+  sorted(list,sortLib).forEach(g=>{
+    const has=inB.has(key(store,g.id));
+    const acts=[btn("Play",()=>launch(store,g.id,g.name)),btn(has?"Added":"Add",async()=>{
+      const r=await api("/api/backlog/add",{store:store,id:g.id,name:g.name});
+      if(Array.isArray(r)){backlog=r;render()}else $("status").textContent=r.error},has)];
+    if(store==="custom")acts.push(btn("\u2715",async()=>{await api("/api/custom/remove",{id:g.id});backlog=backlog.filter(b=>!(b.store==="custom"&&b.id===g.id));loadOwned()}));
+    ul.append(row(g,acts));
+  });
+}
+function renderBacklog(){
+  buildHead($("blHead"),sortBl,renderBacklog);
+  const ul=$("backlog");ul.replaceChildren();$("cnt").textContent=backlog.length;
+  if(!backlog.length)ul.append(el("div","empty","Nothing here yet. Add games from your library."));
+  const items=backlog.map(b=>Object.assign({},(lib[b.store]||{})[b.id]||{},{store:b.store,id:b.id,name:b.name}));
+  sorted(items,sortBl).forEach(g=>{
+    ul.append(row(g,[btn("Play",()=>launch(g.store,g.id,g.name)),btn("Remove",async()=>{
+      const r=await api("/api/backlog/remove",{store:g.store,id:g.id});if(Array.isArray(r)){backlog=r;render()}})]));
+  });
+}
+function render(){renderOwned();renderBacklog()}
+function showMsg(t){$("msg").textContent=t||"";$("msg").hidden=!t}
+function remember(s,list){lib[s]={};list.forEach(g=>lib[s][g.id]=g)}
+async function preload(){ // fill the cache for the other stores so backlog rows show stats
+  for(const s of ["gog","epic","custom"]){
+    api("/api/owned?store="+s).then(r=>{if(r.games){remember(s,r.games);renderBacklog()}});
+  }
+}
+async function loadAchievements(){ // Steam achievements arrive after the list (one API call per game)
+  const a=await api("/api/achievements?store=steam");
+  for(const id in a){const g=(lib.steam||{})[id];if(g){g.ach_done=a[id].done;g.ach_total=a[id].total}}
+  render();
+}
+async function loadOwned(){
+  const mine=store;
+  showMsg("Loading...");owned=[];
+  document.body.dataset.store=store;
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.s===store));
+  $("conn").style.display=(store==="gog"||store==="epic")?"flex":"none";
+  $("custom").style.display=store==="custom"?"flex":"none";
+  $("acct").style.display="none";
+  render();
+  const r=await api("/api/owned?store="+store);
+  if(mine!==store)return; // user switched tabs meanwhile
+  $("acct").style.display=r.needAccount?"flex":"none";
+  if(store==="gog"||store==="epic"){
+    const st=await api("/api/auth/status?store="+store);
+    $("connBtn").style.display=st.connected?"none":"";
+    $("discBtn").style.display=st.connected?"":"none";
+    $("connMsg").textContent=st.pending?"Waiting for sign-in window...":(st.error||"");
+  }
+  if(r.error){showMsg(r.error)}
+  else{showMsg("");owned=r.games||[];remember(mine,owned);if(mine==="steam")loadAchievements()}
+  render();
+}
+function pollAuth(s){
+  clearInterval(pollTimer);
+  pollTimer=setInterval(async()=>{
+    const st=await api("/api/auth/status?store="+s);
+    if(!st.pending){clearInterval(pollTimer);if(s===store)loadOwned()}
+  },1500);
+}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{store=b.dataset.s;loadOwned()});
+$("search").oninput=renderOwned;$("onlyInst").onchange=renderOwned;
+$("connBtn").onclick=async()=>{const r=await api("/api/auth/start",{store:store});if(r.error)showMsg(r.error);else{$("connMsg").textContent="Waiting for sign-in window...";pollAuth(store)}};
+$("discBtn").onclick=async()=>{await api("/api/auth/logout",{store:store});loadOwned()};
+$("acctBtn").onclick=async()=>{const r=await api("/api/account",{name:$("acctIn").value});if(r.error)showMsg(r.error);else loadOwned()};
+$("cBrowse").onclick=async()=>{
+  const r=await api("/api/custom/pick",{});
+  if(r.path){$("cPath").value=r.path;if(!$("cName").value)$("cName").value=r.path.replace(/^.*[\\\/]/,"").replace(/\.[^.]*$/,"")}
+};
+$("cAdd").onclick=async()=>{
+  const r=await api("/api/custom/add",{name:$("cName").value,path:$("cPath").value});
+  if(r.error){showMsg(r.error);return}
+  $("cName").value="";$("cPath").value="";loadOwned();
+};
+(async()=>{const p=await api("/api/prefs");if(p.col_widths)for(const k in p.col_widths)setW(k,p.col_widths[k]);
+  const b=await api("/api/backlog");backlog=Array.isArray(b)?b:[];render();loadOwned();preload();setInterval(()=>api("/api/ping",{}),5000)})();
+</script></body></html>

@@ -11,7 +11,8 @@ Goal: very low idle memory (target well under 10 MB), single standalone `.exe`.
   launches, not external launchers).
 - Nothing is cached. Games are scanned on demand at click time, so memory
   stays low and newly installed games show up immediately.
-- Each store is a `Provider` (see `games.go`). Steam is done; Epic and GOG next.
+- Each store is a `Provider` (see `internal/games`). Steam, GOG and Epic exist.
+- GOG/Epic owned libraries use unofficial OAuth flows (launcher client credentials, as in Heroic/Legendary); they can break without notice.
 
 ## Status
 - Written but NOT yet compiled or run on Windows. The first sandbox could not
@@ -22,25 +23,33 @@ Goal: very low idle memory (target well under 10 MB), single standalone `.exe`.
 ```
 go mod tidy
 go test ./...
-go build -ldflags "-H=windowsgui -s -w" -o launcher.exe
+go build -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
 ```
 `-H=windowsgui` is required so no console window appears. A tray app shows no
 window, so `go run .` just puts an icon in the tray; Quit from its menu.
 
 ## Layout
-- `main.go`: tray icon, menu, click handling
-- `games.go`: `Game`, `Provider`, `pickRandomGame`
-- `steam.go`: Steam provider (libraries, manifests, filtering)
-- `vdf.go` + `vdf_test.go`: small Valve KeyValues parser (no dependency)
-- `platform_windows.go`: Steam path from registry, `ShellExecute` for URLs,
-  single-instance mutex
-- `platform_other.go`: stubs so tests run on non-Windows machines
-- `config.go`: reads `STEAM_API_KEY` from env or `.env`
-- `steam_api.go`: owned games (Web API), vanity resolve, `loginusers.vdf` account detection
-- `backlog.go`: backlog JSON in `%APPDATA%\RandomSteamLauncher\backlog.json`
-- `ui_server.go` + `ui/index.html`: loopback server (random port, per-run token, idle shutdown) for the backlog window
-- `window_webview2.go`: embedded WebView2 window that shows the backlog page (needs the Edge WebView2 runtime)
-- `icon.ico`: embedded multi-size icon (16/24/32/48)
+- `cmd/launcher/main.go`: entry point; tray icon, menu, click handling, provider list
+- `internal/games`: `Game`, `Provider`, `PickRandom`
+- `internal/steam`: Steam provider (`steam.go`: libraries, manifests, filtering, `Launch`);
+  Web API (library, achievements) + `loginusers.vdf` account detection (`api.go`)
+- `internal/vdf`: small Valve KeyValues parser (no dependency)
+- `internal/gog`: installed games (registry), owned library + sign-in (unofficial GOG API),
+  play stats from GOG Galaxy's local `galaxy-2.0.db` (pure-Go SQLite, read-only; also achievements)
+- `internal/epic`: installed games (launcher manifests), owned library + sign-in + playtime (unofficial Epic API)
+- `internal/custom`: user-added games (any exe/shortcut), stored in `%APPDATA%\RandomSteamLauncher\custom.json`;
+  last played / play time tracked by this app only
+- `internal/auth`: DPAPI-encrypted OAuth token store (`%APPDATA%\RandomSteamLauncher\accounts.bin`)
+- `internal/backlog`: backlog JSON in `%APPDATA%\RandomSteamLauncher\backlog.json`,
+  random pick, launch
+- `internal/config`: reads `STEAM_API_KEY` from env or `.env`
+- `internal/ui`: loopback server (random port, per-run token, idle shutdown),
+  `web/index.html` page (Steam/GOG/Epic/Custom tabs, per-store colour themes, sortable, resizable columns; widths saved in `prefs.json` via `prefs.go`), `window_webview2.go` embedded WebView2 window,
+  `login_webview2.go` store sign-in window
+  (needs the Edge WebView2 runtime); `window_other.go` stub off Windows
+- `internal/platform`: Steam path from registry, `ShellExecute` for URLs,
+  single-instance mutex, native file picker (Windows); stubs so tests run elsewhere
+- `internal/assets`: embedded multi-size tray icon (`icon.ico`, 16/24/32/48)
 
 ## Steam facts
 - Install path: `HKCU\Software\Valve\Steam` value `SteamPath`

@@ -1,23 +1,31 @@
 package main
 
 import (
-	_ "embed"
-
 	"fyne.io/systray"
+
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/assets"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/backlog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/custom"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/epic"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/gog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/platform"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/steam"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/ui"
 )
 
-//go:embed icon.ico
-var iconData []byte
+// providers is the list of stores to scan. Add Epic and GOG here later.
+var providers = []games.Provider{steam.Provider{}, gog.Provider{}, epic.Provider{}, custom.Provider{}}
 
 func main() {
-	if alreadyRunning() {
+	if platform.AlreadyRunning() {
 		return
 	}
 	systray.Run(onReady, nil)
 }
 
 func onReady() {
-	systray.SetIcon(iconData)
+	systray.SetIcon(assets.Icon)
 	systray.SetTitle("Random Steam Launcher")
 	systray.SetTooltip("Random Steam Launcher")
 
@@ -33,7 +41,7 @@ func onReady() {
 		for {
 			select {
 			case <-launch.ClickedCh:
-				g, err := pickRandomGame()
+				g, err := games.PickRandom(providers)
 				if err == nil {
 					err = g.Launch()
 				}
@@ -44,9 +52,9 @@ func onReady() {
 				last.SetTitle("Last: " + g.Name)
 				systray.SetTooltip("Last launched: " + g.Name)
 			case <-launchBacklog.ClickedCh:
-				e, err := pickRandomBacklogEntry()
+				e, err := backlog.PickRandom()
 				if err == nil {
-					err = launchBacklogEntry(e)
+					err = backlog.Launch(e)
 				}
 				if err != nil {
 					last.SetTitle("Error: " + err.Error())
@@ -55,7 +63,7 @@ func onReady() {
 				last.SetTitle("Last: " + e.Name)
 				systray.SetTooltip("Last launched: " + e.Name)
 			case <-manage.ClickedCh:
-				if err := openBacklogWindow(); err != nil {
+				if err := ui.Open(); err != nil {
 					last.SetTitle("Error: " + err.Error())
 				}
 			case <-quit.ClickedCh:

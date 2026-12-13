@@ -1,18 +1,19 @@
 //go:build windows
 
-package main
+package ui
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sync"
 
 	webview2 "github.com/jchv/go-webview2"
 )
 
-// Prototype B: the same loopback page shown in an embedded WebView2 window.
+// Open shows the backlog window: the same loopback page shown in an embedded WebView2 window.
 // Needs the Edge WebView2 runtime (preinstalled on Windows 11).
 
 var (
@@ -20,7 +21,7 @@ var (
 	wvOpen bool
 )
 
-func openBacklogWindow() error {
+func Open() error {
 	wvMu.Lock()
 	if wvOpen {
 		wvMu.Unlock()
@@ -43,6 +44,7 @@ func openBacklogWindow() error {
 		runtime.LockOSThread() // window messages must stay on one thread
 		defer wvDone()
 		defer s.Close()
+		defer debug.FreeOSMemory() // hand the library lists and page data back to Windows once the window closes
 		w := webview2.NewWithOptions(webview2.WebViewOptions{DataPath: dataPath})
 		if w == nil {
 			started <- errors.New("WebView2 runtime not available")
@@ -50,7 +52,7 @@ func openBacklogWindow() error {
 		}
 		defer w.Destroy()
 		w.SetTitle("Backlog - Random Steam Launcher")
-		w.SetSize(960, 640, webview2.HintNone)
+		w.SetSize(1100, 820, webview2.HintNone)
 		w.Navigate(s.URL())
 		started <- nil
 		w.Run()

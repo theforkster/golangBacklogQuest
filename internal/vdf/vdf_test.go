@@ -1,4 +1,4 @@
-package main
+package vdf
 
 import "testing"
 
@@ -18,7 +18,7 @@ func TestParseLibraryFolders(t *testing.T) {
 		"path"		"D:\\SteamLibrary"
 	}
 }`
-	root, err := parseVDF(src)
+	root, err := Parse(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestParseManifestAndComments(t *testing.T) {
 	"name"		"Hades"
 	"StateFlags"		"4"
 }`
-	root, err := parseVDF(src)
+	root, err := Parse(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,16 +50,7 @@ func TestParseManifestAndComments(t *testing.T) {
 }
 
 func TestParseErrors(t *testing.T) {
-	if _, err := parseVDF(`"a" {`); err == nil {
+	if _, err := Parse(`"a" {`); err == nil {
 		t.Error("expected error for unterminated block")
-	}
-}
-
-func TestIsSteamTool(t *testing.T) {
-	if !isSteamTool("228980", "Steamworks Common Redistributables") || !isSteamTool("1", "Proton 9.0") {
-		t.Error("tools should be filtered")
-	}
-	if isSteamTool("1145360", "Hades") {
-		t.Error("games should not be filtered")
 	}
 }

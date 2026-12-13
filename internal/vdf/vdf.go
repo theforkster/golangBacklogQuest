@@ -1,22 +1,22 @@
-package main
+package vdf
 
 import (
 	"errors"
 	"strings"
 )
 
-// vdfNode is either a string value or a nested map[string]vdfNode.
+// Node is either a string value or a nested map[string]Node.
 // Valve's KeyValues text format is just quoted keys/values and { } blocks.
-type vdfNode struct {
+type Node struct {
 	Value    string
-	Children map[string]vdfNode
+	Children map[string]Node
 }
 
-func (n vdfNode) isBlock() bool { return n.Children != nil }
+func (n Node) IsBlock() bool { return n.Children != nil }
 
-// parseVDF parses Valve KeyValues text (libraryfolders.vdf, appmanifest_*.acf)
+// Parse parses Valve KeyValues text (libraryfolders.vdf, appmanifest_*.acf)
 // into a root block. Keys are matched case-sensitively as written.
-func parseVDF(src string) (map[string]vdfNode, error) {
+func Parse(src string) (map[string]Node, error) {
 	p := &vdfParser{s: src}
 	root, err := p.parseBlock(true)
 	if err != nil {
@@ -76,8 +76,8 @@ func (p *vdfParser) next() (tok string, isStr bool, ok bool) {
 	return "", false, false
 }
 
-func (p *vdfParser) parseBlock(top bool) (map[string]vdfNode, error) {
-	out := map[string]vdfNode{}
+func (p *vdfParser) parseBlock(top bool) (map[string]Node, error) {
+	out := map[string]Node{}
 	for {
 		tok, isStr, ok := p.next()
 		if !ok {
@@ -102,9 +102,9 @@ func (p *vdfParser) parseBlock(top bool) (map[string]vdfNode, error) {
 			if err != nil {
 				return nil, err
 			}
-			out[key] = vdfNode{Children: child}
+			out[key] = Node{Children: child}
 		} else if valIsStr {
-			out[key] = vdfNode{Value: val}
+			out[key] = Node{Value: val}
 		} else {
 			return nil, errors.New("vdf: unexpected " + val)
 		}

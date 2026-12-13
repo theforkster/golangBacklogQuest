@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"os"
@@ -28,9 +28,9 @@ func parseEnv(src string) map[string]string {
 	return out
 }
 
-// steamAPIKey returns STEAM_API_KEY from the environment, else from a .env file
+// SteamAPIKey returns STEAM_API_KEY from the environment, else from a .env file
 // in the current directory or next to the executable. The key is never logged.
-func steamAPIKey() string {
+func SteamAPIKey() string {
 	if k := strings.TrimSpace(os.Getenv("STEAM_API_KEY")); k != "" {
 		return k
 	}
