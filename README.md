@@ -1,3 +1,22 @@
+# AI Disclosure from the Prompter and Project Background
+Yeah, this repository was vibe-coded with Claude. But the idea of the project is
+freaking AWESOME! I was approached by a friend about creating a tool together that would
+encourage him to play games in his ever-growing Steam backlog. I thought the idea
+was cool and decided to do it. This idea originally started out as a web-page running
+locally on a machine, grabbing pictures from SteamDB and being able to interact with
+your Steam library. That project has since been scrapped. But one day I had the idea of
+having a Taskbar application to launch a random installed Steam game.
+I asked Claude if it would be possible to do that and lo and behold, this project was born.
+
+For those that are Anti-AI, I get it. But I don't think this is in the category of *AI Slop*.
+I used AI as a tool to "create" something that I wanted to use, but didn't really have the time
+to program it myself. I think this is a fun, quirky, and unique piece of software that
+people can actually use. Hopefully, some of you will be able to use it and have fun with it!
+
+Live long and prosper!
+
+~ theforkster
+
 # Random Steam Launcher
 
 A small Windows system-tray app that picks a game for you. Right-click the tray
