@@ -11,7 +11,7 @@ Goal: very low idle memory (target well under 10 MB), single standalone `.exe`.
   launches, not external launchers).
 - Nothing is cached. Games are scanned on demand at click time, so memory
   stays low and newly installed games show up immediately.
-- Each store is a `Provider` (see `internal/games`). Steam, GOG and Epic exist.
+- Each store is a `Provider` (see `internal/games`). Steam, GOG, Epic and Battle.net exist.
 - GOG/Epic owned libraries use unofficial OAuth flows (launcher client credentials, as in Heroic/Legendary); they can break without notice.
 
 ## Status
@@ -39,9 +39,19 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 - `internal/gog`: installed games (registry), owned library + sign-in (unofficial GOG API),
   play stats from GOG Galaxy's local `galaxy-2.0.db` (pure-Go SQLite, read-only; also achievements)
 - `internal/epic`: installed games (launcher manifests), owned library + sign-in + playtime (unofficial Epic API)
+- `internal/battlenet`: installed Blizzard games (uninstall registry entries, `--uid=`), launch via `battlenet://<code>`;
+  owned library read from account.battle.net pages fetched inside the sign-in window (unofficial, unverified against a live account;
+  no play stats). Library saved encrypted in `accounts.bin` (`Token.Data`)
+- `internal/score`: Backlog Score profile (`score.json`): 1 point per minute played while a game is in the backlog. No polling;
+  each sync compares the store's play time with the last value seen (`Sync`/`Baseline`); only games with `Stats` count. Synced when
+  libraries load, on add/remove, and on `/api/profile` (header "Score" button)
 - `internal/custom`: user-added games: PC games (any exe/shortcut) and console games (name + console, no file;
   "launching" shows a Windows notification via `platform.Notify`), stored in `%APPDATA%\RandomSteamLauncher\custom.json`;
   last played / play time tracked by this app only
+- `internal/trayicon`: renders the die icon (6 faces x store colour themes, no assets) and `WatchHover`, which
+  wraps the tray library's hidden window procedure to see the mouse-move callback it ignores
+- `internal/lastplayed`: last launched game's store (`last.json`); drives the tray icon colours
+- `internal/locations`: extra folders the user added per store (`locations.json`), read by each provider's scan
 - `internal/auth`: DPAPI-encrypted OAuth token store (`%APPDATA%\RandomSteamLauncher\accounts.bin`)
 - `internal/backlog`: backlog JSON in `%APPDATA%\RandomSteamLauncher\backlog.json`,
   random pick, launch

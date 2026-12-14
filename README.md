@@ -26,9 +26,24 @@ Single `.exe`, written in Go, no background polling. Windows only.
   - *Add all to backlog* (everything currently shown), *Add by rules...* (playtime
     range, last played, achievement %, installed state) and *Remove all* (with
     confirmation and a short Undo).
+- **Scan / Add folder (Steam, GOG, Epic tabs)**: *Scan* re-checks this PC and shows
+  a short report (where Steam was found, how many libraries and games), which is
+  handy for diagnosing missing games. *Add folder...* points the app at a folder it
+  missed, such as a Steam library on another drive (choose the folder containing
+  `steamapps`), a GOG games folder (each game has a `goggame-*.info`) or an Epic
+  games folder (each game has a `.egstore` folder). *Clear folders* forgets them.
+  If you aren't signed in or have no Steam API key, the tab still lists your
+  installed games with a note instead of staying empty.
 - **Custom games**: add old Windows games (any `.exe` or shortcut) with a file
   picker, or **console games** (name + console). Launching a console game shows a
   desktop notification telling you what to play and on which console.
+
+- **Animated tray icon**: the icon is a die. Moving the mouse onto it rolls it to a
+  different face, and it takes the colours of the store of the last game you
+  launched from the app (Steam blue, GOG purple, Epic blue/grey, custom amber).
+  Hover only registers while the icon is actually under the mouse, so for the
+  effect to be visible, drag the icon out of the hidden-icons flyout onto the
+  taskbar.
 
 ## Requirements
 
@@ -101,6 +116,8 @@ Stores (all under `%APPDATA%\RandomSteamLauncher`):
 | `custom.json` | custom and console games (play time and last played for these are tracked by this app only) |
 | `accounts.bin` | encrypted GOG/Epic tokens |
 | `prefs.json` | column widths |
+| `locations.json` | folders you added with *Add folder...* |
+| `last.json` | store/name of the last game launched (for the icon colours) |
 | `icon.png`, `webview2\` | notification icon copy, WebView2 browser data |
 
 Game libraries are not saved to disk; they are fetched when the window opens and
@@ -132,6 +149,8 @@ internal/platform Windows specifics: registry, ShellExecute, file picker, notifi
 internal/vdf      small Valve KeyValues parser
 internal/config   reads STEAM_API_KEY
 internal/assets   embedded icon
+internal/trayicon draws the die icon (faces, store colours) and detects hover
+internal/lastplayed remembers the store of the last launched game
 ```
 
 After changing the icon or the app name, regenerate the Windows resources with

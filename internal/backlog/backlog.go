@@ -5,9 +5,11 @@ import (
 
 	"encoding/json"
 	"errors"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/battlenet"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/custom"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/epic"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/gog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/lastplayed"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/steam"
 	"os"
 	"path/filepath"
@@ -166,25 +168,36 @@ func ValidEntry(e Entry) bool {
 		return gog.ValidID(e.ID)
 	case "epic":
 		return epic.ValidID(e.ID)
+	case "battlenet":
+		return battlenet.ValidID(e.ID)
 	case "custom":
 		return custom.ValidID(e.ID)
 	}
 	return false
 }
 
-// Launch starts a backlog game.
+// Launch starts a backlog game and remembers its store (for the tray icon's
+// colours). The name is only used for display and may be empty.
 func Launch(e Entry) error {
+	var err error
 	switch e.Store {
 	case "steam":
-		return steam.Launch(e.ID)
+		err = steam.Launch(e.ID)
 	case "gog":
-		return gog.Launch(e.ID)
+		err = gog.Launch(e.ID)
 	case "epic":
-		return epic.Launch(e.ID)
+		err = epic.Launch(e.ID)
+	case "battlenet":
+		err = battlenet.Launch(e.ID)
 	case "custom":
-		return custom.Launch(e.ID)
+		err = custom.Launch(e.ID)
+	default:
+		return errors.New("unsupported store: " + e.Store)
 	}
-	return errors.New("unsupported store: " + e.Store)
+	if err == nil {
+		lastplayed.Record(e.Store, e.Name)
+	}
+	return err
 }
 
 // PickRandom returns one backlog entry at random.

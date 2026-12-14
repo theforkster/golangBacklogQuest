@@ -9,16 +9,19 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/backlog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/battlenet"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/config"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/custom"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/epic"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/gog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/platform"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/steam"
 )
@@ -132,8 +135,13 @@ func (s *uiServer) routes() http.Handler {
 	mux.HandleFunc("POST /api/backlog/addmany", s.api(s.handleAddMany))
 	mux.HandleFunc("POST /api/backlog/clear", s.api(s.handleClear))
 	mux.HandleFunc("POST /api/backlog/remove", s.api(s.handleRemove))
+	mux.HandleFunc("GET /api/profile", s.api(s.handleProfile))
 	mux.HandleFunc("POST /api/launch", s.api(s.handleLaunch))
 	mux.HandleFunc("POST /api/account", s.api(s.handleAccount))
+	mux.HandleFunc("POST /api/scan", s.api(s.handleScan))
+	mux.HandleFunc("POST /api/scan/addfolder", s.api(s.handleScanAddFolder))
+	mux.HandleFunc("POST /api/scan/clearfolders", s.api(s.handleScanClear))
+	mux.HandleFunc("GET /api/scan/folders", s.api(s.handleScanFolders))
 	mux.HandleFunc("GET /api/prefs", s.api(s.handleGetPrefs))
 	mux.HandleFunc("POST /api/prefs", s.api(s.handleSetPrefs))
 	mux.HandleFunc("GET /api/achievements", s.api(s.handleAchievements))
@@ -216,6 +224,7 @@ func (s *uiServer) handleOwned(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, map[string]any{"error": err.Error()})
 			return
 		}
+		syncScore("custom", list)
 		writeJSON(w, 200, map[string]any{"games": list})
 		return
 	}
@@ -224,15 +233,24 @@ func (s *uiServer) handleOwned(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errors.New("unknown store"))
 		return
 	}
+	fallback := func(reason string) {
+		if local := localGames(store); len(local) > 0 {
+			writeJSON(w, 200, map[string]any{"games": local, "needAuth": true,
+				"warning": "Showing installed games only (" + reason + ")."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"error": reason, "needAuth": true})
+	}
 	if !sa.connected() {
-		writeJSON(w, 200, map[string]any{"error": "Not connected. Sign in to see your library.", "needAuth": true})
+		fallback("not connected: sign in to see your whole library")
 		return
 	}
 	list, err := s.cachedOwned(store, sa.owned)
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"error": err.Error(), "needAuth": true})
+		fallback(err.Error())
 		return
 	}
+	syncScore(store, list)
 	markInstalled(store, list)
 	writeJSON(w, 200, map[string]any{"games": list})
 }
@@ -267,17 +285,43 @@ type ownedCache struct {
 	list []games.OwnedGame
 }
 
+// localGames lists a store's installed games from this PC's own files. It is
+// the fallback when the account side can't be used (no key, not signed in,
+// private profile, offline).
+func localGames(store string) []games.OwnedGame {
+	p, ok := installedProviders[store]
+	if !ok {
+		return nil
+	}
+	inst, _ := p.Installed()
+	out := make([]games.OwnedGame, 0, len(inst))
+	for _, g := range inst {
+		out = append(out, games.OwnedGame{ID: g.ID, Name: g.Name, Installed: true})
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out
+}
+
 func (s *uiServer) ownedSteam(w http.ResponseWriter) {
+	fallback := func(reason string, needAccount bool) {
+		if local := localGames("steam"); len(local) > 0 {
+			writeJSON(w, 200, map[string]any{"games": local, "needAccount": needAccount,
+				"warning": "Showing installed games only (" + reason + ")."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"error": reason, "needAccount": needAccount})
+	}
 	id, err := s.currentSteamID()
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"error": err.Error(), "needAccount": true})
+		fallback(err.Error(), true)
 		return
 	}
-	list, err := steam.FetchOwnedGames(config.SteamAPIKey(), id)
+	list, err := s.cachedOwned("steam", func() ([]games.OwnedGame, error) { return steam.FetchOwnedGames(config.SteamAPIKey(), id) })
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"error": err.Error()})
+		fallback(err.Error(), false)
 		return
 	}
+	syncScore("steam", list)
 	markInstalled("steam", list)
 	writeJSON(w, 200, map[string]any{"games": list})
 }
@@ -359,6 +403,7 @@ func (s *uiServer) handleAdd(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("missing name")
 	}
 	if err == nil {
+		s.baselineAdded([]backlog.Entry{e})
 		err = backlog.Add(e)
 	}
 	if err != nil {
@@ -391,6 +436,7 @@ func (s *uiServer) handleAddMany(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.baselineAdded(req.Entries)
 	if err := backlog.AddMany(req.Entries); err != nil {
 		writeErr(w, 500, err)
 		return
@@ -399,6 +445,7 @@ func (s *uiServer) handleAddMany(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *uiServer) handleClear(w http.ResponseWriter, r *http.Request) {
+	s.syncCached()
 	if err := backlog.Clear(); err != nil {
 		writeErr(w, 500, err)
 		return
@@ -409,6 +456,7 @@ func (s *uiServer) handleClear(w http.ResponseWriter, r *http.Request) {
 func (s *uiServer) handleRemove(w http.ResponseWriter, r *http.Request) {
 	e, err := decodeEntry(r)
 	if err == nil {
+		s.syncCached()
 		err = backlog.Remove(e.Store, e.ID)
 	}
 	if err != nil {
@@ -450,10 +498,11 @@ func (s *uiServer) handleAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 var installedProviders = map[string]games.Provider{
-	"steam":  steam.Provider{},
-	"gog":    gog.Provider{},
-	"epic":   epic.Provider{},
-	"custom": custom.Provider{},
+	"steam":     steam.Provider{},
+	"gog":       gog.Provider{},
+	"battlenet": battlenet.Provider{},
+	"epic":      epic.Provider{},
+	"custom":    custom.Provider{},
 }
 
 // markInstalled flags which owned games are installed on this PC, using the
@@ -552,4 +601,102 @@ func (s *uiServer) handleCustomRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	backlog.Remove("custom", req.ID) // drop it from the backlog too
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// scanners are the stores that scan this PC for installed games.
+var scanners = map[string]func() []string{
+	"steam":     steam.Scan,
+	"gog":       gog.Scan,
+	"epic":      epic.Scan,
+	"battlenet": battlenet.Scan,
+}
+
+func scanStore(r *http.Request, fromQuery bool) (string, error) {
+	var store string
+	if fromQuery {
+		store = r.URL.Query().Get("store")
+	} else {
+		var req struct {
+			Store string `json:"store"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			return "", errors.New("bad request")
+		}
+		store = req.Store
+	}
+	if _, ok := scanners[store]; !ok {
+		return "", errors.New("unknown store")
+	}
+	return store, nil
+}
+
+// forget drops cached library data so the next load re-reads everything.
+func (s *uiServer) forget(store string) {
+	s.mu.Lock()
+	delete(s.owned, store)
+	if store == "steam" {
+		s.ach = nil
+	}
+	s.mu.Unlock()
+}
+
+func (s *uiServer) writeScan(w http.ResponseWriter, store string, extra map[string]any) {
+	s.forget(store)
+	res := map[string]any{"lines": scanners[store](), "folders": locations.List(store)}
+	for k, v := range extra {
+		res[k] = v
+	}
+	writeJSON(w, 200, res)
+}
+
+func (s *uiServer) handleScan(w http.ResponseWriter, r *http.Request) {
+	store, err := scanStore(r, false)
+	if err != nil {
+		writeErr(w, 400, err)
+		return
+	}
+	s.writeScan(w, store, nil)
+}
+
+func (s *uiServer) handleScanAddFolder(w http.ResponseWriter, r *http.Request) {
+	store, err := scanStore(r, false)
+	if err != nil {
+		writeErr(w, 400, err)
+		return
+	}
+	dir, err := platform.PickFolder("Choose the folder your " + store + " games are in")
+	if err != nil {
+		writeErr(w, 500, err)
+		return
+	}
+	if dir == "" {
+		writeJSON(w, 200, map[string]any{"cancelled": true, "folders": locations.List(store)})
+		return
+	}
+	if err := locations.Add(store, dir); err != nil {
+		writeErr(w, 400, err)
+		return
+	}
+	s.writeScan(w, store, nil)
+}
+
+func (s *uiServer) handleScanClear(w http.ResponseWriter, r *http.Request) {
+	store, err := scanStore(r, false)
+	if err == nil {
+		err = locations.Clear(store)
+	}
+	if err != nil {
+		writeErr(w, 400, err)
+		return
+	}
+	s.writeScan(w, store, nil)
+}
+
+func (s *uiServer) handleScanFolders(w http.ResponseWriter, r *http.Request) {
+	store, err := scanStore(r, true)
+	if err != nil {
+		writeErr(w, 400, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"folders": locations.List(store)})
 }

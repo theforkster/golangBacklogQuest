@@ -3,6 +3,7 @@ package steam
 import (
 	"errors"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/platform"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/vdf"
 	"os"
@@ -53,16 +54,48 @@ func Launch(appid string) error {
 	return platform.OpenURL("steam://rungameid/" + appid)
 }
 
+// libraryRoot turns a folder the user chose into a Steam library root: it
+// accepts the Steam folder, a library folder, or the steamapps folder itself.
+func libraryRoot(dir string) string {
+	dir = filepath.Clean(dir)
+	if strings.EqualFold(filepath.Base(dir), "steamapps") {
+		return filepath.Dir(dir)
+	}
+	return dir
+}
+
+// libraries returns every library root: the Steam install found automatically
+// (registry or default path) plus any folders the user added by hand.
+func libraries() (root string, libs []string) {
+	seen := map[string]bool{}
+	add := func(p string) {
+		k := strings.ToLower(filepath.Clean(p))
+		if !seen[k] {
+			seen[k] = true
+			libs = append(libs, p)
+		}
+	}
+	if r, err := platform.SteamPath(); err == nil {
+		r = filepath.Clean(r) // the registry stores forward slashes
+		root = r
+		for _, l := range steamLibraries(r) {
+			add(l)
+		}
+	}
+	for _, extra := range locations.List("steam") {
+		for _, l := range steamLibraries(libraryRoot(extra)) {
+			add(l)
+		}
+	}
+	return root, libs
+}
+
 // Installed lists fully installed Steam games across every library folder.
 func (Provider) Installed() ([]games.Game, error) {
-	root, err := platform.SteamPath()
-	if err != nil {
-		return nil, nil // Steam not installed: not an error, just no games
-	}
-
+	_, libs := libraries()
 	var list []games.Game
 	seen := map[string]bool{}
-	for _, lib := range steamLibraries(root) {
+	for _, lib := range libs {
 		dir := filepath.Join(lib, "steamapps")
 		files, _ := filepath.Glob(filepath.Join(dir, "appmanifest_*.acf"))
 		for _, f := range files {
@@ -81,6 +114,33 @@ func (Provider) Installed() ([]games.Game, error) {
 		}
 	}
 	return list, nil
+}
+
+// Scan re-checks this PC for Steam and returns a human-readable report, so a
+// missing library can be diagnosed (and fixed by adding a folder).
+func Scan() []string {
+	root, libs := libraries()
+	var out []string
+	if root != "" {
+		out = append(out, "Steam folder: "+root)
+	} else {
+		out = append(out, "Steam folder: not found automatically")
+	}
+	if extra := locations.List("steam"); len(extra) > 0 {
+		out = append(out, "Folders you added: "+strings.Join(extra, "; "))
+	}
+	found := 0
+	for _, l := range libs {
+		files, _ := filepath.Glob(filepath.Join(l, "steamapps", "appmanifest_*.acf"))
+		out = append(out, "Library "+l+": "+strconv.Itoa(len(files))+" app manifests")
+		found += len(files)
+	}
+	inst, _ := Provider{}.Installed()
+	out = append(out, "Installed games found: "+strconv.Itoa(len(inst)))
+	if len(libs) == 0 || found == 0 {
+		out = append(out, "No Steam libraries found. Use \"Add folder...\" and choose your Steam folder, or a Steam library folder (the one that contains \"steamapps\").")
+	}
+	return out
 }
 
 // steamLibraries returns every library folder, always including the Steam

@@ -308,3 +308,48 @@ func unregisterApp(keyPath, iconFile string) error {
 	}
 	return nil
 }
+
+type browseInfo struct {
+	Owner       windows.HWND
+	Root        uintptr
+	DisplayName *uint16
+	Title       *uint16
+	Flags       uint32
+	Callback    uintptr
+	LParam      uintptr
+	Image       int32
+}
+
+var (
+	ole32               = windows.NewLazySystemDLL("ole32.dll")
+	coInitializeEx      = ole32.NewProc("CoInitializeEx")
+	coUninitialize      = ole32.NewProc("CoUninitialize")
+	coTaskMemFree       = ole32.NewProc("CoTaskMemFree")
+	shBrowseForFolder   = shell32.NewProc("SHBrowseForFolderW")
+	shGetPathFromIDList = shell32.NewProc("SHGetPathFromIDListW")
+)
+
+// PickFolder shows the standard Windows folder chooser. A cancelled dialog
+// returns "" and no error.
+func PickFolder(title string) (string, error) {
+	runtime.LockOSThread() // COM state and the dialog belong to one thread
+	defer runtime.UnlockOSThread()
+	const coinitApartment = 0x2
+	if hr, _, _ := coInitializeEx.Call(0, coinitApartment); hr == 0 || hr == 1 { // S_OK / S_FALSE: pair with CoUninitialize
+		defer coUninitialize.Call()
+	}
+	t, _ := windows.UTF16PtrFromString(title)
+	owner, _, _ := getForegroundWnd.Call()
+	display := make([]uint16, windows.MAX_PATH)
+	bi := browseInfo{Owner: windows.HWND(owner), DisplayName: &display[0], Title: t, Flags: 0x1 | 0x40} // RETURNONLYFSDIRS | NEWDIALOGSTYLE
+	pidl, _, _ := shBrowseForFolder.Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return "", nil
+	}
+	defer coTaskMemFree.Call(pidl)
+	buf := make([]uint16, 32768)
+	if r, _, _ := shGetPathFromIDList.Call(pidl, uintptr(unsafe.Pointer(&buf[0]))); r == 0 {
+		return "", errors.New("could not read the chosen folder")
+	}
+	return windows.UTF16ToString(buf), nil
+}

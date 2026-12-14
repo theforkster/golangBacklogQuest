@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/platform"
 )
 
@@ -74,29 +76,88 @@ func parseManifest(data []byte) (id, name string, ok bool) {
 	return id, m.DisplayName, true
 }
 
+type mancpn struct {
+	AppName          string `json:"AppName"`
+	CatalogItemID    string `json:"CatalogItemId"`
+	CatalogNamespace string `json:"CatalogNamespace"`
+}
+
+// scanFolder finds Epic games installed under dir by their .egstore\*.mancpn
+// files (written into every Epic install). The folder name is used as the title.
+func scanFolder(dir string) (ids, names []string) {
+	for _, pattern := range []string{filepath.Join(".egstore", "*.mancpn"), filepath.Join("*", ".egstore", "*.mancpn")} {
+		files, _ := filepath.Glob(filepath.Join(dir, pattern))
+		for _, f := range files {
+			data, err := os.ReadFile(f)
+			var m mancpn
+			if err != nil || json.Unmarshal(data, &m) != nil {
+				continue
+			}
+			id := makeID(m.CatalogNamespace, m.CatalogItemID, m.AppName)
+			if !ValidID(id) {
+				continue
+			}
+			ids = append(ids, id)
+			names = append(names, filepath.Base(filepath.Dir(filepath.Dir(f))))
+		}
+	}
+	return ids, names
+}
+
 // Provider lists installed Epic games.
 type Provider struct{}
 
-// Installed lists games from the launcher's manifest files. Epic not
-// installed is not an error.
+// Installed lists games from the launcher's manifest files plus any folders
+// the user added. Epic not installed is not an error.
 func (Provider) Installed() ([]games.Game, error) {
 	files, _ := filepath.Glob(filepath.Join(manifestDir(), "*.item"))
 	var out []games.Game
 	seen := map[string]bool{}
-	for _, f := range files {
-		data, err := os.ReadFile(f)
-		if err != nil {
-			continue
-		}
-		id, name, ok := parseManifest(data)
-		if !ok || seen[id] {
-			continue
+	add := func(id, name string) {
+		if seen[id] {
+			return
 		}
 		seen[id] = true
 		gid := id
 		out = append(out, games.Game{Store: "epic", ID: gid, Name: name, Launch: func() error { return Launch(gid) }})
 	}
+	for _, f := range files {
+		if data, err := os.ReadFile(f); err == nil {
+			if id, name, ok := parseManifest(data); ok {
+				add(id, name)
+			}
+		}
+	}
+	for _, dir := range locations.List("epic") {
+		ids, names := scanFolder(dir)
+		for i := range ids {
+			add(ids[i], names[i])
+		}
+	}
 	return out, nil
+}
+
+// Scan re-checks this PC for installed Epic games and returns a report.
+func Scan() []string {
+	files, _ := filepath.Glob(filepath.Join(manifestDir(), "*.item"))
+	out := []string{"Epic launcher manifests: " + manifestDir() + " (" + strconv.Itoa(len(files)) + " files)"}
+	if _, err := os.Stat(manifestDir()); err != nil {
+		out[0] = "Epic launcher manifests folder not found (" + manifestDir() + ")"
+	}
+	if extra := locations.List("epic"); len(extra) > 0 {
+		n := 0
+		for _, d := range extra {
+			ids, _ := scanFolder(d)
+			n += len(ids)
+		}
+		out = append(out, "Folders you added: "+strings.Join(extra, "; "), "Games found in those folders: "+strconv.Itoa(n))
+	}
+	inst, _ := Provider{}.Installed()
+	out = append(out, "Installed games found: "+strconv.Itoa(len(inst)))
+	if len(inst) == 0 {
+		out = append(out, "No Epic games found. Use \"Add folder...\" and choose the folder your Epic games are installed in (each game folder contains a .egstore folder).")
+	}
+	return out
 }
 
 // Launch starts a game through the Epic launcher (which also offers to

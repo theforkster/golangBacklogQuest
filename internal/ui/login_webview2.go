@@ -50,8 +50,18 @@ func runLogin(store string, sa signIn) error {
 		return err
 	}
 	prefix, _ := json.Marshal(sa.capturePrefix)
-	w.Init(`(function(){var p=` + string(prefix) + `;function chk(){try{if(location.href.indexOf(p)===0)document.documentElement.style.visibility='hidden'}catch(e){}if(location.href.indexOf(p)===0&&!window.__done){window.__done=true;window.__capture(location.href,(document.documentElement&&document.documentElement.innerText)||'')}}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',chk);else chk()})();`)
+	excl, _ := json.Marshal(sa.captureExcl)
+	paths, _ := json.Marshal(sa.fetchPaths)
+	w.Init(`(function(){var p=` + string(prefix) + `,x=` + string(excl) + `,fp=` + string(paths) + `,busy=false,tries=0;
+function hide(){try{document.documentElement.style.visibility='hidden'}catch(e){}}
+function chk(){var h=location.href;if(window.__done||busy||h.indexOf(p)!==0||(x&&h.indexOf(x)>=0))return;
+if(!fp.length){window.__done=true;hide();window.__capture(h,(document.documentElement&&document.documentElement.innerText)||'');return}
+busy=true;
+Promise.all(fp.map(function(u){return fetch(u,{credentials:'include'}).then(function(r){return r.text().then(function(t){return 'HTTP '+r.status+'\n'+t})}).catch(function(){return 'HTTP 0\n'})})).then(function(a){
+busy=false;tries++;var ok=a.some(function(t){return t.indexOf('HTTP 200')===0});
+if(ok||tries>=25){window.__done=true;hide();window.__capture(h,JSON.stringify(a))}})}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',chk);else chk();
+if(fp.length)setInterval(chk,1000)})();`)
 	w.SetTitle("Sign in - " + store)
 	w.SetSize(520, 720, webview2.HintNone)
 	w.Navigate(sa.loginURL)

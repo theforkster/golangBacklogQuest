@@ -7,17 +7,21 @@ import (
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/assets"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/backlog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/battlenet"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/custom"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/epic"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/gog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/lastplayed"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/platform"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/score"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/steam"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/trayicon"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/ui"
 )
 
 // providers is the list of stores to scan. Add Epic and GOG here later.
-var providers = []games.Provider{steam.Provider{}, gog.Provider{}, epic.Provider{}, custom.Provider{}}
+var providers = []games.Provider{steam.Provider{}, gog.Provider{}, epic.Provider{}, battlenet.Provider{}, custom.Provider{}}
 
 func main() {
 	// "launcher.exe --unregister" removes the per-user notification registration.
@@ -35,6 +39,14 @@ func main() {
 
 func onReady() {
 	systray.SetIcon(assets.Icon)
+	// The die changes face when the mouse moves onto the icon, and takes the
+	// colours of the store of the last game launched from here.
+	die := trayicon.NewController(systray.SetIcon, "steam")
+	if lastplayed.Last().Store != "" {
+		die.SetTheme(lastplayed.Last().Store)
+	}
+	lastplayed.OnChange(func(i lastplayed.Info) { die.SetTheme(i.Store) })
+	trayicon.WatchHover(die.Hover)
 	systray.SetTitle("Random Steam Launcher")
 	systray.SetTooltip("Random Steam Launcher")
 
@@ -43,6 +55,15 @@ func onReady() {
 	manage := systray.AddMenuItem("Manage backlog...", "Choose games from your Steam library for your backlog")
 	last := systray.AddMenuItem("Last: none yet", "")
 	last.Disable()
+	scoreItem := systray.AddMenuItem("", "Your Backlog Score")
+	scoreItem.Disable()
+	showScore := func(points int64) { scoreItem.SetTitle(score.Label(points)) }
+	if sum, err := score.Get(); err == nil {
+		showScore(sum.Points)
+	} else {
+		showScore(0)
+	}
+	score.OnChange(showScore)
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("Quit", "")
 
@@ -58,6 +79,7 @@ func onReady() {
 					last.SetTitle("Error: " + err.Error())
 					continue
 				}
+				lastplayed.Record(g.Store, g.Name)
 				last.SetTitle("Last: " + g.Name)
 				systray.SetTooltip("Last launched: " + g.Name)
 			case <-launchBacklog.ClickedCh:

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/auth"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
 )
 
 func ident(b []byte) ([]byte, error) { return b, nil }
@@ -108,5 +109,32 @@ func TestLoginAndOwned(t *testing.T) {
 	g, err := Owned()
 	if err != nil || len(g) != 2 || g[0].Name != "Alpha" || g[1].ID != "n1:i1:G1" || !g[1].Stats || g[1].PlaytimeMinutes != 121 || g[0].PlaytimeMinutes != 0 {
 		t.Fatalf("got %v err=%v", g, err)
+	}
+}
+
+func TestScanFolderMancpn(t *testing.T) {
+	root := t.TempDir()
+	defer locations.SetPath(filepath.Join(root, "loc.json"))()
+	game := filepath.Join(root, "Epic Games", "Fortnite-like")
+	os.MkdirAll(filepath.Join(game, ".egstore"), 0o755)
+	os.WriteFile(filepath.Join(game, ".egstore", "ABC.mancpn"), []byte(`{"FormatVersion":0,"AppName":"Sugar","CatalogItemId":"item1","CatalogNamespace":"ns1"}`), 0o644)
+	bad := filepath.Join(root, "Epic Games", "Bad")
+	os.MkdirAll(filepath.Join(bad, ".egstore"), 0o755)
+	os.WriteFile(filepath.Join(bad, ".egstore", "X.mancpn"), []byte(`{"AppName":"a&b","CatalogItemId":"i","CatalogNamespace":"n"}`), 0o644)
+
+	ids, names := scanFolder(filepath.Join(root, "Epic Games"))
+	if len(ids) != 1 || ids[0] != "ns1:item1:Sugar" || names[0] != "Fortnite-like" {
+		t.Fatalf("got %v %v", ids, names)
+	}
+	oldDir := manifestDir
+	manifestDir = func() string { return filepath.Join(root, "none") }
+	defer func() { manifestDir = oldDir }()
+	locations.Add("epic", filepath.Join(root, "Epic Games"))
+	g, _ := Provider{}.Installed()
+	if len(g) != 1 || g[0].Name != "Fortnite-like" {
+		t.Fatalf("installed %v", g)
+	}
+	if r := strings.Join(Scan(), "\n"); !strings.Contains(r, "Installed games found: 1") || !strings.Contains(r, "not found") {
+		t.Fatalf("report: %s", r)
 	}
 }

@@ -3,11 +3,13 @@ package gog
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/auth"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
 )
 
 func id(b []byte) ([]byte, error) { return b, nil }
@@ -97,5 +99,47 @@ func TestLoginAndOwned(t *testing.T) {
 	}
 	if _, err := Owned(); err == nil {
 		t.Fatal("want not-connected error")
+	}
+}
+
+func TestParseInfoAndScanFolder(t *testing.T) {
+	root := t.TempDir()
+	write := func(game, file, body string) string {
+		d := filepath.Join(root, game)
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, file), []byte(body), 0o644)
+		return d
+	}
+	write("Kenshi", "goggame-1193046833.info", `{"gameId":"1193046833","rootGameId":"1193046833","name":"Kenshi","playTasks":[{"isPrimary":false,"path":"tool.exe"},{"isPrimary":true,"path":"kenshi_x64.exe"}]}`)
+	write("Kenshi DLC", "goggame-555.info", `{"gameId":"555","rootGameId":"1193046833","name":"Kenshi DLC","playTasks":[{"isPrimary":true,"path":"x.exe"}]}`)
+	write("Escape", "goggame-777.info", `{"gameId":"777","name":"Escape","playTasks":[{"isPrimary":true,"path":"..\\..\\evil.exe"}]}`)
+	write("NoTask", "goggame-888.info", `{"gameId":"888","name":"No Task","playTasks":[]}`)
+	write("Broken", "goggame-999.info", `not json`)
+
+	got := scanFolder(root)
+	if len(got) != 1 || got[0].ID != "1193046833" || got[0].Name != "Kenshi" || filepath.Base(got[0].Exe) != "kenshi_x64.exe" || got[0].Path != filepath.Join(root, "Kenshi") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestExtraFoldersFeedInstalled(t *testing.T) {
+	root := t.TempDir()
+	defer locations.SetPath(filepath.Join(root, "loc.json"))()
+	d := filepath.Join(root, "Games", "Old Game")
+	os.MkdirAll(d, 0o755)
+	os.WriteFile(filepath.Join(d, "goggame-424242.info"), []byte(`{"gameId":"424242","name":"Old Game","playTasks":[{"isPrimary":true,"path":"old.exe"}]}`), 0o644)
+	if err := locations.Add("gog", filepath.Join(root, "Games")); err != nil {
+		t.Fatal(err)
+	}
+	g, _ := Provider{}.Installed()
+	found := false
+	for _, x := range g {
+		found = found || (x.ID == "424242" && x.Name == "Old Game")
+	}
+	if !found {
+		t.Fatal("game from the added folder was not listed")
+	}
+	if r := strings.Join(Scan(), "\n"); !strings.Contains(r, "Games found in those folders: 1") {
+		t.Fatalf("report: %s", r)
 	}
 }

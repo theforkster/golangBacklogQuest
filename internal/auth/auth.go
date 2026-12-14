@@ -17,6 +17,7 @@ type Token struct {
 	Access  string    `json:"access"`
 	Refresh string    `json:"refresh"`
 	Account string    `json:"account,omitempty"` // store account id, when the API needs it
+	Data    string    `json:"data,omitempty"`    // store-specific payload (Battle.net keeps its library here)
 	Expires time.Time `json:"expires"`           // access token expiry
 }
 

@@ -15,3 +15,4 @@ func PickFile(string) (string, error)   { return "", errors.New("windows only") 
 func Notify(string, string) error       { return errors.New("windows only") }
 func RegisterApp(string, []byte) error  { return errors.New("windows only") }
 func UnregisterApp() error              { return errors.New("windows only") }
+func PickFolder(string) (string, error) { return "", errors.New("windows only") }

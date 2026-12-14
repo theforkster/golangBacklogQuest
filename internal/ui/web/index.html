@@ -6,6 +6,7 @@
 /* Each store tab re-themes the page with that platform's colours. */
 body{--bg:#1b2838;--panel:#2a475e;--dark:#171a21;--accent:#66c0f4;--text:#c7d5e0;--onaccent:#171a21}
 body[data-store=gog]{--bg:#1a1320;--panel:#3b2547;--dark:#120c17;--accent:#b866d1;--text:#e8dff0;--onaccent:#120c17}
+body[data-store=battlenet]{--bg:#0a141f;--panel:#14283d;--dark:#060d15;--accent:#00aeff;--text:#dce9f5;--onaccent:#06121c}
 body[data-store=epic]{--bg:#16161a;--panel:#2b2b32;--dark:#0e0e10;--accent:#2a95ff;--text:#e6e6ea;--onaccent:#fff}
 body[data-store=custom]{--bg:#211e18;--panel:#4a4030;--dark:#16140f;--accent:#e2b04a;--text:#e8e1d2;--onaccent:#16140f}
 *{box-sizing:border-box}
@@ -25,6 +26,7 @@ button:disabled{opacity:.4;cursor:default;background:var(--panel);color:var(--te
 #tabs button.on{background:var(--accent);color:var(--onaccent)}
 #tabs button[data-s=steam]{border-bottom:2px solid #66c0f4}
 #tabs button[data-s=gog]{border-bottom:2px solid #b866d1}
+#tabs button[data-s=battlenet]{border-bottom:2px solid #00aeff}
 #tabs button[data-s=epic]{border-bottom:2px solid #2a95ff}
 #tabs button[data-s=custom]{border-bottom:2px solid #e2b04a}
 .bar{display:none;padding:0 12px 8px;gap:6px;align-items:center}
@@ -56,8 +58,10 @@ li .acts{display:flex;gap:4px;justify-content:flex-end}
 .inst.plat{background:var(--panel);color:var(--text)}
 .inst.no{background:var(--dark);color:#8a98a6}
 .badge{font-size:9px;text-transform:uppercase;border-radius:3px;padding:1px 4px;margin-right:6px;color:#111}
-.badge.steam{background:#66c0f4}.badge.gog{background:#b866d1}.badge.epic{background:#2a95ff;color:#fff}.badge.custom{background:#e2b04a}
+.badge.steam{background:#66c0f4}.badge.gog{background:#b866d1}.badge.battlenet{background:#00aeff;color:#06121c}.badge.epic{background:#2a95ff;color:#fff}.badge.custom{background:#e2b04a}
 .empty{padding:12px;opacity:.6}
+#scanReport{display:none;margin:0 12px 8px;padding:8px 10px;background:var(--dark);border-left:3px solid var(--accent);border-radius:3px;font-size:12px}
+#scanReport pre{margin:0 0 6px;white-space:pre-wrap;word-break:break-word;font:12px Consolas,monospace}
 /* In-page confirm dialog (the browser's own confirm() is titled with the page address). */
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:10}
 #modal .box{background:var(--bg);border:1px solid var(--accent);border-radius:6px;min-width:340px;max-width:480px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
@@ -65,6 +69,16 @@ li .acts{display:flex;gap:4px;justify-content:flex-end}
 #modal .mm{padding:18px 16px}
 #modal .mb{display:flex;gap:8px;justify-content:flex-end;padding:0 16px 14px}
 #modal .mb button.ok{background:var(--accent);color:var(--onaccent)}
+#prof{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9}
+#prof .box{background:var(--bg);border:1px solid var(--accent);border-radius:6px;width:460px;max-width:92vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+#prof .mt{background:var(--dark);color:var(--accent);padding:10px 16px;font-weight:600;border-radius:6px 6px 0 0;display:flex}
+#prof .big{font-size:28px;font-weight:700;color:var(--accent);padding:14px 16px 0}
+#prof .sub{padding:0 16px 10px;font-size:12px;opacity:.75}
+#prof ul{list-style:none;margin:0;padding:0 16px;overflow:auto}
+#prof li{display:flex;gap:8px;padding:4px 0;border-top:1px solid var(--panel);font-size:13px}
+#prof li span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#prof .note{padding:10px 16px 14px;font-size:11px;opacity:.65}
+#scoreBtn{margin-left:0}
 .rules{flex-wrap:wrap;row-gap:6px;column-gap:6px;margin:0 12px 8px;padding:8px;background:var(--dark);border-radius:3px}
 .rules .rl{font-size:12px;opacity:.8;margin-left:8px}.rules .rl:first-child{margin-left:0}
 .rules input[type=number]{width:68px;padding:3px 6px}.rules select{padding:3px 6px}
@@ -73,12 +87,15 @@ li .acts{display:flex;gap:4px;justify-content:flex-end}
 #rNote{flex-basis:100%;font-size:11px;opacity:.6}
 </style></head><body data-store="steam">
 <div id="modal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="mt" id="mTitle">Random Steam Launcher</div><div class="mm" id="mMsg"></div><div class="mb"><button id="mNo">Cancel</button><button id="mYes" class="ok">OK</button></div></div></div>
-<header><h1>Backlog</h1><span id="status"></span></header>
+<div id="prof"><div class="box" role="dialog" aria-modal="true"><div class="mt"><span style="flex:1">Profile: Backlog Score</span><button id="profClose">Close</button></div><div class="big" id="pPts">0</div><div class="sub" id="pSub"></div><ul id="pList"></ul><div class="note" id="pNote"></div></div></div>
+<header><h1>Backlog</h1><span id="status"></span><button id="scoreBtn" title="Your Backlog Score: points for time played in games while they are in your backlog">Score</button></header>
 <main>
  <section><h2>Your library</h2>
-  <div id="tabs"><button data-s="steam">Steam</button><button data-s="gog">GOG</button><button data-s="epic">Epic</button><button data-s="custom">Custom</button></div>
+  <div id="tabs"><button data-s="steam">Steam</button><button data-s="gog">GOG</button><button data-s="epic">Epic</button><button data-s="battlenet">Battle.net</button><button data-s="custom">Custom</button></div>
   <div class="bar" id="conn"><button id="connBtn">Connect</button><span id="connMsg"></span><button id="discBtn" style="margin-left:auto">Disconnect</button></div>
   <div class="bar" id="acct"><input id="acctIn" placeholder="Steam profile name or SteamID64" style="flex:1"><button id="acctBtn">Connect</button></div>
+  <div class="bar" id="scanBar"><button id="scanBtn" title="Re-check this PC for installed games and refresh the list">Scan</button><button id="folderBtn" title="Point the app at a folder it missed (e.g. a library on another drive)">Add folder...</button><button id="clearFoldersBtn" style="display:none" title="Forget the folders you added">Clear folders</button><span id="folderInfo" style="font-size:12px;opacity:.7"></span></div>
+  <div id="scanReport"><pre id="scanText"></pre><button id="scanClose">Close</button></div>
   <div class="bar" id="custom"><select id="cType" title="PC games launch from a file; console games just show a reminder of what to play"><option value="pc">PC game</option><option value="console">Console game</option></select><input id="cName" placeholder="Name" style="width:28%"><input id="cPath" placeholder="Path to the game's file" style="flex:1"><input id="cPlat" list="platforms" placeholder="Console (e.g. Nintendo Switch)" style="flex:1;display:none"><datalist id="platforms"><option value="Nintendo Switch"><option value="Nintendo Switch 2"><option value="PlayStation 5"><option value="PlayStation 4"><option value="PlayStation 3"><option value="PlayStation 2"><option value="PlayStation"><option value="Xbox Series X|S"><option value="Xbox One"><option value="Xbox 360"><option value="Xbox"><option value="Wii U"><option value="Wii"><option value="GameCube"><option value="Nintendo 64"><option value="SNES"><option value="NES"><option value="Game Boy"><option value="Nintendo 3DS"><option value="Nintendo DS"><option value="PlayStation Vita"><option value="PSP"><option value="Sega Genesis"><option value="Dreamcast"></datalist><button id="cBrowse">Browse...</button><button id="cAdd">Add game</button></div>
   <div class="tools"><input id="search" placeholder="Search games..." style="flex:1"><label><input type="checkbox" id="onlyInst"> Installed only</label><button id="addAll" title="Add every game currently shown to the backlog">Add all to backlog</button><button id="rulesBtn" title="Add games that match conditions">Add by rules...</button></div>
   <div class="bar rules" id="rules">
@@ -265,10 +282,27 @@ function updatePreview(){
   $("rAdd").disabled=fresh.length===0;
   $("rAdd").textContent=fresh.length?"Add "+fresh.length+" to backlog":"Add matching";
 }
+const SIGNIN=["gog","epic","battlenet"];
+const fmtMin=m=>m>=60?Math.floor(m/60)+" h "+(m%60)+" min":m+" min";
+async function openProfile(){
+  $("pPts").textContent="...";$("pSub").textContent="Reading your play time...";$("pList").replaceChildren();$("pNote").textContent="";$("prof").style.display="flex";
+  const r=await api("/api/profile");
+  if(r.error){$("pSub").textContent=r.error;return}
+  const s=r.score;
+  $("pPts").textContent=s.title+": "+s.points.toLocaleString();
+  $("pSub").textContent=fmtMin(s.minutes)+" played from your backlog since "+new Date(s.since).toLocaleDateString()+" ("+s.rate+" point per minute)";
+  (s.games||[]).forEach(g=>{const li=el("li");li.append(el("span","",g.name||g.id),el("span","",fmtMin(g.minutes)),el("span","",g.points.toLocaleString()+" pts"));$("pList").append(li)});
+  if(!(s.games||[]).length)$("pList").append(el("li","","No points yet. Play a game from your backlog, then check back."));
+  $("pNote").textContent="Only play after a game joins the backlog counts, and only for games whose store reports play time (Steam, GOG, Epic, Custom PC games)."+(r.noStats?" "+r.noStats+" backlog game"+(r.noStats===1?"":"s")+" on Battle.net can't earn points (no play time is reported).":"");
+  $("scoreBtn").textContent=s.title+": "+s.points.toLocaleString();
+}
+$("scoreBtn").onclick=openProfile;
+$("profClose").onclick=()=>{$("prof").style.display="none"};
+$("prof").onclick=e=>{if(e.target===$("prof"))$("prof").style.display="none"};
 function showMsg(t){$("msg").textContent=t||"";$("msg").hidden=!t}
 function remember(s,list){lib[s]={};list.forEach(g=>lib[s][g.id]=g)}
 async function preload(){ // fill the cache for the other stores so backlog rows show stats
-  for(const s of ["gog","epic","custom"]){
+  for(const s of ["gog","epic","battlenet","custom"]){
     api("/api/owned?store="+s).then(r=>{if(r.games){remember(s,r.games);renderBacklog()}});
   }
 }
@@ -282,23 +316,43 @@ async function loadOwned(){
   showMsg("Loading...");owned=[];
   document.body.dataset.store=store;
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.s===store));
-  $("conn").style.display=(store==="gog"||store==="epic")?"flex":"none";
+  $("conn").style.display=SIGNIN.includes(store)?"flex":"none";
+  $("folderBtn").style.display=store==="battlenet"?"none":"";
   $("custom").style.display=store==="custom"?"flex":"none";
+  $("scanBar").style.display=store==="custom"?"none":"flex";
+  if(store!=="custom")refreshFolders(store);
   $("acct").style.display="none";
   render();
   const r=await api("/api/owned?store="+store);
   if(mine!==store)return; // user switched tabs meanwhile
   $("acct").style.display=r.needAccount?"flex":"none";
-  if(store==="gog"||store==="epic"){
+  if(SIGNIN.includes(store)){
     const st=await api("/api/auth/status?store="+store);
     $("connBtn").style.display=st.connected?"none":"";
     $("discBtn").style.display=st.connected?"":"none";
     $("connMsg").textContent=st.pending?"Waiting for sign-in window...":(st.error||"");
   }
   if(r.error){showMsg(r.error)}
-  else{showMsg("");owned=r.games||[];remember(mine,owned);if(mine==="steam")loadAchievements()}
+  else{showMsg(r.warning||"");owned=r.games||[];remember(mine,owned);if(mine==="steam")loadAchievements()}
   render();
 }
+async function refreshFolders(s){
+  const f=await api("/api/scan/folders?store="+s),n=(f.folders||[]).length;
+  if(s!==store)return;
+  $("clearFoldersBtn").style.display=n?"":"none";
+  $("folderInfo").textContent=n?n+" folder"+(n===1?"":"s")+" added":"";
+}
+function showReport(r){
+  if(r.error){showMsg(r.error);return}
+  if(r.cancelled)return;
+  $("scanText").textContent=(r.lines||[]).join("\n");$("scanReport").style.display="block";
+  const n=(r.folders||[]).length;
+  $("clearFoldersBtn").style.display=n?"":"none";$("folderInfo").textContent=n?n+" folder"+(n===1?"":"s")+" added":"";
+}
+$("scanBtn").onclick=async()=>{$("scanBtn").disabled=true;const r=await api("/api/scan",{store:store});$("scanBtn").disabled=false;showReport(r);loadOwned()};
+$("folderBtn").onclick=async()=>{const r=await api("/api/scan/addfolder",{store:store});showReport(r);if(!r.cancelled&&!r.error)loadOwned()};
+$("clearFoldersBtn").onclick=async()=>{const r=await api("/api/scan/clearfolders",{store:store});showReport(r);loadOwned()};
+$("scanClose").onclick=()=>{$("scanReport").style.display="none"};
 function pollAuth(s){
   clearInterval(pollTimer);
   pollTimer=setInterval(async()=>{
@@ -306,7 +360,7 @@ function pollAuth(s){
     if(!st.pending){clearInterval(pollTimer);if(s===store)loadOwned()}
   },1500);
 }
-document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{store=b.dataset.s;loadOwned()});
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{store=b.dataset.s;$("scanReport").style.display="none";loadOwned()});
 $("rulesBtn").onclick=()=>{const r=$("rules");r.style.display=r.style.display==="flex"?"none":"flex";updatePreview()};
 document.querySelectorAll("#rules input,#rules select").forEach(e=>{e.oninput=updatePreview;e.onchange=updatePreview});
 $("rAdd").onclick=()=>addMany(ruleMatches().filter(e=>!inBacklog(e.store,e.id)));

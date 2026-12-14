@@ -12,6 +12,8 @@ import (
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/backlog"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/custom"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/score"
 )
 
 func TestUIServerAuth(t *testing.T) {
@@ -216,5 +218,80 @@ func TestConsoleGameAPI(t *testing.T) {
 	}
 	if _, b := call("GET", "/api/owned?store=custom", ""); !strings.Contains(b, `"platform":"Nintendo Switch"`) || !strings.Contains(b, `"installed":true`) {
 		t.Fatalf("owned: %s", b)
+	}
+}
+
+func TestScanEndpointsAndLocalFallback(t *testing.T) {
+	dir := t.TempDir()
+	defer backlog.SetPath(filepath.Join(dir, "backlog.json"))()
+	defer locations.SetPath(filepath.Join(dir, "loc.json"))()
+	t.Setenv("STEAM_API_KEY", "") // no key: the account side can't be used
+	lib := filepath.Join(dir, "SteamLibrary")
+	os.MkdirAll(filepath.Join(lib, "steamapps"), 0o755)
+	os.WriteFile(filepath.Join(lib, "steamapps", "appmanifest_999999991.acf"),
+		[]byte(`"AppState" { "appid" "999999991" "name" "Hand Added Game" "StateFlags" "4" }`), 0o644)
+	if err := locations.Add("steam", lib); err != nil {
+		t.Fatal(err)
+	}
+	s, err := startUIServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	call := func(method, path, body string) (int, string) {
+		req, _ := http.NewRequest(method, "http://"+s.addr+path, strings.NewReader(body))
+		req.Header.Set("X-Token", s.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if c, _ := call("POST", "/api/scan", `{"store":"custom"}`); c != 400 {
+		t.Fatalf("scan unknown store: %d", c)
+	}
+	if c, _ := call("GET", "/api/scan/folders?store=origin", ""); c != 400 {
+		t.Fatalf("folders unknown store: %d", c)
+	}
+	c, b := call("POST", "/api/scan", `{"store":"steam"}`)
+	if c != 200 || !strings.Contains(b, "Installed games found") || !strings.Contains(b, "Folders you added") {
+		t.Fatalf("scan: %d %s", c, b)
+	}
+	// with no API key the Steam tab still lists installed games, with a warning
+	_, b = call("GET", "/api/owned?store=steam", "")
+	if !strings.Contains(b, "Hand Added Game") || !strings.Contains(b, `"warning"`) || strings.Contains(b, `"error"`) {
+		t.Fatalf("fallback: %s", b)
+	}
+	if c, b := call("POST", "/api/scan/clearfolders", `{"store":"steam"}`); c != 200 || strings.Contains(b, "Folders you added") {
+		t.Fatalf("clear: %d %s", c, b)
+	}
+	if len(locations.List("steam")) != 0 {
+		t.Fatal("folders not cleared")
+	}
+}
+
+func TestProfileEndpoint(t *testing.T) {
+	defer backlog.SetPath(filepath.Join(t.TempDir(), "backlog.json"))()
+	defer score.SetPath(filepath.Join(t.TempDir(), "score.json"))()
+	s, err := startUIServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	req, _ := http.NewRequest("GET", "http://"+s.addr+"/api/profile", nil)
+	req.Header.Set("X-Token", s.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var r struct {
+		Score   struct{ Points int64 } `json:"score"`
+		Backlog int                    `json:"backlog"`
+	}
+	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&r) != nil || r.Score.Points != 0 || r.Backlog != 0 {
+		t.Fatalf("status %d %+v", resp.StatusCode, r)
 	}
 }
