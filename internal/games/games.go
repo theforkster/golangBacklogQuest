@@ -24,6 +24,7 @@ type OwnedGame struct {
 	AchTotal        int    `json:"ach_total"`   // 0 = no/unknown achievement data
 	Installed       bool   `json:"installed"`
 	Platform        string `json:"platform,omitempty"` // set for console games (no executable)
+	Shared          bool   `json:"shared,omitempty"`   // installed here but not owned (e.g. Steam Family Sharing)
 }
 
 // Provider finds installed games for one store. A store that isn't installed

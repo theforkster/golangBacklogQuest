@@ -82,6 +82,15 @@ go build -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
 icon appears in the tray (check the hidden-icons area). Only one copy runs at a
 time. Choose **Quit** from the tray menu to exit.
 
+## Installer
+
+`installer\build.ps1` builds `launcher.exe` and then `dist\RandomSteamLauncher-Setup.exe` with
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`). The setup
+installs per user (no admin prompt), adds a Start-menu shortcut, optionally starts the app with
+Windows, installs the WebView2 runtime if it is missing, and on uninstall removes the notification
+registration and asks whether to delete your saved data. It never includes a `.env` file. The
+installer is unsigned, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+
 ## Connecting your accounts
 
 ### Steam

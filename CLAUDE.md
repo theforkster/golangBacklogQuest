@@ -55,7 +55,8 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 - `internal/auth`: DPAPI-encrypted OAuth token store (`%APPDATA%\RandomSteamLauncher\accounts.bin`)
 - `internal/backlog`: backlog JSON in `%APPDATA%\RandomSteamLauncher\backlog.json`,
   random pick, launch
-- `internal/config`: reads `STEAM_API_KEY` from env or `.env`
+- `internal/config`: reads `STEAM_API_KEY` from env, `.env`, or a key saved in the window (`ui/steamsetup.go`, DPAPI store `steamkey`).
+  Steam tab shows key source, an account picker (`loginusers.vdf`, names only), and badges installed-but-unowned games "Family shared"
 - `internal/ui`: loopback server (random port, per-run token, idle shutdown),
   `web/index.html` page (Steam/GOG/Epic/Custom tabs, per-store colour themes, sortable, resizable columns; widths saved in `prefs.json` via `prefs.go`), `window_webview2.go` embedded WebView2 window,
   `login_webview2.go` store sign-in window
@@ -63,6 +64,8 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 - `internal/platform`: Steam path from registry, `ShellExecute` for URLs,
   single-instance mutex, native file picker, notifications, per-user app registration
   (`HKCU\Software\Classes\AppUserModelId\RandomSteamLauncher`, removed by `launcher.exe --unregister`) (Windows); stubs so tests run elsewhere
+- `installer/`: Inno Setup script (`RandomSteamLauncher.iss`) + `build.ps1` -> `dist\RandomSteamLauncher-Setup.exe`; per-user install,
+  `AppMutex=RandomSteamLauncherTray` (must match `platform.AlreadyRunning`), runs `launcher.exe --unregister` on uninstall, installs WebView2 if missing
 - `internal/assets`: embedded multi-size tray icon (`icon.ico`, 16/24/32/48)
 
 ## Steam facts

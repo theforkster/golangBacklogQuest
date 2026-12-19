@@ -10,10 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/auth"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/backlog"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/config"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/custom"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/score"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/steam"
 )
 
 func TestUIServerAuth(t *testing.T) {
@@ -295,3 +299,72 @@ func TestProfileEndpoint(t *testing.T) {
 		t.Fatalf("status %d %+v", resp.StatusCode, r)
 	}
 }
+
+func TestSteamKeyAndAccounts(t *testing.T) {
+	t.Setenv("STEAM_API_KEY", "")
+	defer backlog.SetPath(filepath.Join(t.TempDir(), "backlog.json"))()
+	ident := func(b []byte) ([]byte, error) { return b, nil }
+	defer auth.SetForTest(filepath.Join(t.TempDir(), "a.bin"), ident, ident)()
+	oldAcc := accounts
+	accounts = func() ([]steam.Account, error) {
+		return []steam.Account{{ID: "76561198000000002", Persona: "Me", MostRecent: true}, {ID: "76561198000000003", Persona: "Kiddo"}}, nil
+	}
+	defer func() { accounts = oldAcc }()
+	s, err := startUIServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	call := func(method, path, body string) (int, string) {
+		req, _ := http.NewRequest(method, "http://"+s.addr+path, strings.NewReader(body))
+		req.Header.Set("X-Token", s.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	const key = "0123456789abcdef0123456789ABCDEF"
+	if c, _ := call("POST", "/api/steam/key", `{"key":"nope"}`); c != 400 {
+		t.Fatalf("bad key accepted: %d", c)
+	}
+	if c, _ := call("POST", "/api/steam/key", `{"key":"`+key+`"}`); c != 200 {
+		t.Fatalf("save: %d", c)
+	}
+	if config.KeySource() != "saved" && config.KeySource() != "file" {
+		t.Fatalf("source %q", config.KeySource())
+	}
+	c, body := call("GET", "/api/steam/status", "")
+	if c != 200 || strings.Contains(body, key) || strings.Contains(body, "7656119") || !strings.Contains(body, "Kiddo") {
+		t.Fatalf("status leaked or wrong: %s", body)
+	}
+	if c, _ := call("POST", "/api/steam/account", `{"index":1}`); c != 200 {
+		t.Fatalf("switch: %d", c)
+	}
+	if c, _ := call("POST", "/api/steam/account", `{"index":5}`); c != 400 {
+		t.Fatalf("bad index: %d", c)
+	}
+	if _, body := call("GET", "/api/steam/status", ""); !strings.Contains(body, `"current":1`) {
+		t.Fatalf("not switched: %s", body)
+	}
+	call("POST", "/api/steam/forgetkey", "")
+	if _, ok, _ := auth.Get(steamKeyStore); ok {
+		t.Fatal("key not forgotten")
+	}
+}
+
+func TestAddShared(t *testing.T) {
+	old := installedProviders["steam"]
+	installedProviders["steam"] = fakeProvider{{Store: "steam", ID: "1", Name: "Owned"}, {Store: "steam", ID: "2", Name: "Shared"}}
+	defer func() { installedProviders["steam"] = old }()
+	out := addShared([]games.OwnedGame{{ID: "1", Name: "Owned"}, {ID: "3", Name: "Other"}})
+	if len(out) != 3 || out[2].ID != "2" || !out[2].Shared || !out[2].Installed || out[0].Shared {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+type fakeProvider []games.Game
+
+func (f fakeProvider) Installed() ([]games.Game, error) { return f, nil }

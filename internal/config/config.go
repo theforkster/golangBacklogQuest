@@ -28,12 +28,43 @@ func parseEnv(src string) map[string]string {
 	return out
 }
 
+var saved func() string
+
+// SetSavedKey supplies a key saved in the app (used when neither the
+// environment nor a .env file has one). Kept as a hook so this package has no
+// dependencies.
+func SetSavedKey(f func() string) { saved = f }
+
+// KeySource says where the Steam API key comes from: "env", "file", "saved" or "".
+func KeySource() string {
+	if strings.TrimSpace(os.Getenv("STEAM_API_KEY")) != "" {
+		return "env"
+	}
+	if fileKey() != "" {
+		return "file"
+	}
+	if saved != nil && saved() != "" {
+		return "saved"
+	}
+	return ""
+}
+
 // SteamAPIKey returns STEAM_API_KEY from the environment, else from a .env file
-// in the current directory or next to the executable. The key is never logged.
+// in the current directory or next to the executable, else the key saved in the app. The key is never logged.
 func SteamAPIKey() string {
 	if k := strings.TrimSpace(os.Getenv("STEAM_API_KEY")); k != "" {
 		return k
 	}
+	if k := fileKey(); k != "" {
+		return k
+	}
+	if saved != nil {
+		return strings.TrimSpace(saved())
+	}
+	return ""
+}
+
+func fileKey() string {
 	dirs := []string{"."}
 	if exe, err := os.Executable(); err == nil {
 		dirs = append(dirs, filepath.Dir(exe))

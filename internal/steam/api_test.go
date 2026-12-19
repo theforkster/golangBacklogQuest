@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -66,5 +67,35 @@ func TestFetchAchievements(t *testing.T) {
 	}
 	if len(FetchAchievements("", "76561198000000001", []string{"620"})) != 0 {
 		t.Fatal("no key should return nothing")
+	}
+}
+
+func TestParseAccounts(t *testing.T) {
+	src := `"users" {
+		"76561198000000003" { "AccountName" "kid" "PersonaName" "Kiddo" "MostRecent" "0" }
+		"76561198000000001" { "AccountName" "dad" "MostRecent" "0" }
+		"76561198000000002" { "PersonaName" "Me" "MostRecent" "1" } }`
+	list, err := parseAccounts(src)
+	if err != nil || len(list) != 3 || list[0].Persona != "Me" || list[1].Persona != "dad" || list[2].Persona != "Kiddo" {
+		t.Fatalf("got %+v %v", list, err)
+	}
+}
+
+func TestFetchOwnedGamesErrors(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("skip_unvetted_apps") != "false" {
+			t.Error("skip_unvetted_apps not sent")
+		}
+		w.Write([]byte(`{"response":{}}`)) // what Steam sends for a non-public profile
+	}))
+	defer ts.Close()
+	old := apiBase
+	apiBase = ts.URL
+	defer func() { apiBase = old }()
+	if _, err := FetchOwnedGames("k", "76561198000000001"); !errors.Is(err, ErrNoGames) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := FetchOwnedGames("", "76561198000000001"); !errors.Is(err, ErrNoKey) {
+		t.Fatalf("got %v", err)
 	}
 }

@@ -40,18 +40,25 @@ func steamGet(path string, q url.Values, v any) error {
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return errors.New("steam api rejected the key (check STEAM_API_KEY)")
+		return ErrKeyRejected
 	default:
 		return fmt.Errorf("steam api returned status %d", resp.StatusCode)
 	}
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
+// Reasons FetchOwnedGames can fail, so the window can say what to do.
+var (
+	ErrNoKey       = errors.New("no Steam API key")
+	ErrKeyRejected = errors.New("steam api rejected the key")
+	ErrNoGames     = errors.New("steam returned no games (profile game details not public)")
+)
+
 // FetchOwnedGames lists every game on the account. The profile's game details
 // must be public, otherwise Steam returns an empty response.
 func FetchOwnedGames(key, steamID string) ([]games.OwnedGame, error) {
 	if key == "" {
-		return nil, errors.New("STEAM_API_KEY not set (put it in .env)")
+		return nil, ErrNoKey
 	}
 	if !steamID64Re.MatchString(steamID) {
 		return nil, errors.New("invalid SteamID64")
@@ -66,12 +73,13 @@ func FetchOwnedGames(key, steamID string) ([]games.OwnedGame, error) {
 			} `json:"games"`
 		} `json:"response"`
 	}
-	q := url.Values{"key": {key}, "steamid": {steamID}, "include_appinfo": {"1"}, "include_played_free_games": {"1"}, "format": {"json"}}
+	q := url.Values{"key": {key}, "steamid": {steamID}, "include_appinfo": {"1"}, "include_played_free_games": {"1"}, "format": {"json"},
+		"skip_unvetted_apps": {"false"}} // reportedly needed for "profile limited" games
 	if err := steamGet("/IPlayerService/GetOwnedGames/v1/", q, &r); err != nil {
 		return nil, err
 	}
 	if len(r.Response.Games) == 0 {
-		return nil, errors.New("no games returned: set your Steam profile's game details to public")
+		return nil, ErrNoGames
 	}
 	var out []games.OwnedGame
 	for _, g := range r.Response.Games {
@@ -92,7 +100,7 @@ func ResolveVanity(key, name string) (string, error) {
 		return name, nil
 	}
 	if key == "" {
-		return "", errors.New("STEAM_API_KEY not set (put it in .env)")
+		return "", ErrNoKey
 	}
 	var r struct {
 		Response struct {
@@ -109,43 +117,73 @@ func ResolveVanity(key, name string) (string, error) {
 	return r.Response.SteamID, nil
 }
 
-// parseLoginUsers returns the SteamID64 of the most recently used account in
-// config/loginusers.vdf, falling back to the only/first account listed.
-func parseLoginUsers(src string) (string, error) {
+// Account is a Steam account that has signed in on this PC.
+type Account struct {
+	ID         string
+	Persona    string // display name
+	MostRecent bool
+}
+
+// parseAccounts lists the accounts in config/loginusers.vdf, the most recently
+// used first, then by SteamID.
+func parseAccounts(src string) ([]Account, error) {
 	v, err := vdf.Parse(src)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	users := v["users"].Children
-	first := ""
-	for id, u := range users {
+	var out []Account
+	for id, u := range v["users"].Children {
 		if !steamID64Re.MatchString(id) {
 			continue
 		}
-		if u.Children["MostRecent"].Value == "1" {
-			return id, nil
+		name := u.Children["PersonaName"].Value
+		if name == "" {
+			name = u.Children["AccountName"].Value
 		}
-		if first == "" || id < first {
-			first = id
+		out = append(out, Account{ID: id, Persona: name, MostRecent: u.Children["MostRecent"].Value == "1"})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no steam accounts in loginusers.vdf")
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].MostRecent != out[j].MostRecent {
+			return out[i].MostRecent
 		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+// parseLoginUsers returns the SteamID64 of the most recently used account,
+// falling back to the lowest SteamID listed.
+func parseLoginUsers(src string) (string, error) {
+	list, err := parseAccounts(src)
+	if err != nil {
+		return "", err
 	}
-	if first == "" {
-		return "", errors.New("no steam accounts in loginusers.vdf")
+	return list[0].ID, nil
+}
+
+// Accounts lists the Steam accounts that have signed in on this PC.
+func Accounts() ([]Account, error) {
+	root, err := platform.SteamPath()
+	if err != nil {
+		return nil, err
 	}
-	return first, nil
+	data, err := os.ReadFile(filepath.Join(root, "config", "loginusers.vdf"))
+	if err != nil {
+		return nil, err
+	}
+	return parseAccounts(string(data))
 }
 
 // DetectSteamID finds the locally logged-in Steam account.
 func DetectSteamID() (string, error) {
-	root, err := platform.SteamPath()
+	list, err := Accounts()
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(filepath.Join(root, "config", "loginusers.vdf"))
-	if err != nil {
-		return "", err
-	}
-	return parseLoginUsers(string(data))
+	return list[0].ID, nil
 }
 
 // Achievement progress for one game.

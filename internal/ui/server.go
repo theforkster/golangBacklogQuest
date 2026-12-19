@@ -135,6 +135,14 @@ func (s *uiServer) routes() http.Handler {
 	mux.HandleFunc("POST /api/backlog/addmany", s.api(s.handleAddMany))
 	mux.HandleFunc("POST /api/backlog/clear", s.api(s.handleClear))
 	mux.HandleFunc("POST /api/backlog/remove", s.api(s.handleRemove))
+	mux.HandleFunc("GET /api/steam/status", s.api(s.handleSteamStatus))
+	mux.HandleFunc("POST /api/steam/key", s.api(s.handleSteamKey))
+	mux.HandleFunc("POST /api/steam/forgetkey", s.api(s.handleSteamForgetKey))
+	mux.HandleFunc("POST /api/steam/account", s.api(s.handleSteamAccount))
+	mux.HandleFunc("POST /api/steam/getkey", s.api(func(w http.ResponseWriter, r *http.Request) {
+		platform.OpenURL("https://steamcommunity.com/dev/apikey")
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	}))
 	mux.HandleFunc("GET /api/profile", s.api(s.handleProfile))
 	mux.HandleFunc("POST /api/launch", s.api(s.handleLaunch))
 	mux.HandleFunc("POST /api/account", s.api(s.handleAccount))
@@ -303,27 +311,58 @@ func localGames(store string) []games.OwnedGame {
 }
 
 func (s *uiServer) ownedSteam(w http.ResponseWriter) {
-	fallback := func(reason string, needAccount bool) {
+	fallback := func(reason string, needAccount, needKey bool) {
+		res := map[string]any{"needAccount": needAccount, "needKey": needKey}
 		if local := localGames("steam"); len(local) > 0 {
-			writeJSON(w, 200, map[string]any{"games": local, "needAccount": needAccount,
-				"warning": "Showing installed games only (" + reason + ")."})
-			return
+			res["games"], res["warning"] = local, "Showing installed games only: "+reason
+		} else {
+			res["error"] = reason
 		}
-		writeJSON(w, 200, map[string]any{"error": reason, "needAccount": needAccount})
+		writeJSON(w, 200, res)
 	}
 	id, err := s.currentSteamID()
 	if err != nil {
-		fallback(err.Error(), true)
+		fallback(err.Error(), true, false)
 		return
 	}
 	list, err := s.cachedOwned("steam", func() ([]games.OwnedGame, error) { return steam.FetchOwnedGames(config.SteamAPIKey(), id) })
-	if err != nil {
-		fallback(err.Error(), false)
+	switch {
+	case errors.Is(err, steam.ErrNoKey):
+		fallback("no Steam API key. Get a free key (Get a key) and paste it below; it is saved encrypted on this PC.", false, true)
+		return
+	case errors.Is(err, steam.ErrKeyRejected):
+		fallback("Steam rejected the API key. Check it, or paste a new one below.", false, true)
+		return
+	case errors.Is(err, steam.ErrNoGames):
+		who := personaFor(id)
+		if who == "" {
+			who = "this account"
+		}
+		fallback("Steam returned no games for "+who+". In Steam open your profile, Edit Profile, Privacy Settings, and set \"Game details\" to Public (\"Friends only\" is not enough). If this is the wrong account, pick yours above.", false, false)
+		return
+	case err != nil:
+		fallback(err.Error(), false, false)
 		return
 	}
 	syncScore("steam", list)
 	markInstalled("steam", list)
-	writeJSON(w, 200, map[string]any{"games": list})
+	writeJSON(w, 200, map[string]any{"games": addShared(list)})
+}
+
+// addShared appends games installed on this PC that the account doesn't own
+// (Steam Family Sharing, or another account's installs), so they stay playable.
+func addShared(list []games.OwnedGame) []games.OwnedGame {
+	owned := make(map[string]bool, len(list))
+	for _, g := range list {
+		owned[g.ID] = true
+	}
+	for _, g := range localGames("steam") {
+		if !owned[g.ID] {
+			g.Shared = true
+			list = append(list, g)
+		}
+	}
+	return list
 }
 
 func storeFromBody(r *http.Request) (string, error) {
@@ -494,6 +533,7 @@ func (s *uiServer) handleAccount(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.steamID = id
 	s.mu.Unlock()
+	s.forget("steam")
 	writeJSON(w, 200, map[string]string{"steamid": id})
 }
 

@@ -93,6 +93,7 @@ li .acts{display:flex;gap:4px;justify-content:flex-end}
  <section><h2>Your library</h2>
   <div id="tabs"><button data-s="steam">Steam</button><button data-s="gog">GOG</button><button data-s="epic">Epic</button><button data-s="battlenet">Battle.net</button><button data-s="custom">Custom</button></div>
   <div class="bar" id="conn"><button id="connBtn">Connect</button><span id="connMsg"></span><button id="discBtn" style="margin-left:auto">Disconnect</button></div>
+  <div class="bar" id="steamBar"><span id="sAcctWrap">Account: <select id="sAcct" title="Which Steam account on this PC to show"></select></span><span id="sKeyWrap" style="display:flex;gap:6px;flex:1;align-items:center"><input id="sKey" type="password" autocomplete="off" placeholder="Paste your Steam Web API key" style="flex:1"><button id="sKeySave">Save key</button><button id="sGetKey" title="Opens steamcommunity.com/dev/apikey in your browser">Get a key</button></span><span id="sKeyInfo" style="font-size:12px;opacity:.7"></span><button id="sForget" style="margin-left:auto;display:none">Forget key</button></div>
   <div class="bar" id="acct"><input id="acctIn" placeholder="Steam profile name or SteamID64" style="flex:1"><button id="acctBtn">Connect</button></div>
   <div class="bar" id="scanBar"><button id="scanBtn" title="Re-check this PC for installed games and refresh the list">Scan</button><button id="folderBtn" title="Point the app at a folder it missed (e.g. a library on another drive)">Add folder...</button><button id="clearFoldersBtn" style="display:none" title="Forget the folders you added">Clear folders</button><span id="folderInfo" style="font-size:12px;opacity:.7"></span></div>
   <div id="scanReport"><pre id="scanText"></pre><button id="scanClose">Close</button></div>
@@ -194,7 +195,8 @@ function buildHead(box,st,rerender){
 function row(g,acts){
   const li=el("li","cols");
   li.append(el("span","n",g.name),el("span","c",playedText(g)),el("span","c",lastText(g)),el("span","c",achText(g)),
-    g.platform?el("span","inst plat",g.platform):g.installed===undefined?el("span"):el("span","inst"+(g.installed?"":" no"),g.installed?"Installed":"Not installed"));
+    g.platform?el("span","inst plat",g.platform):g.shared?el("span","inst","Family shared"):g.installed===undefined?el("span"):el("span","inst"+(g.installed?"":" no"),g.installed?"Installed":"Not installed"));
+  if(g.shared)li.children[4].title="Installed on this PC but not owned by this account (Steam Family Sharing or another account's game)";
   if(g.platform)li.children[4].title=g.platform+" (console game: Play shows a reminder)";
   const a=el("span","acts");acts.forEach(b=>a.append(b));li.append(a);
   if(g.store)li.firstChild.prepend(el("span","badge "+g.store,g.store));
@@ -322,10 +324,13 @@ async function loadOwned(){
   $("scanBar").style.display=store==="custom"?"none":"flex";
   if(store!=="custom")refreshFolders(store);
   $("acct").style.display="none";
+  $("steamBar").style.display=store==="steam"?"flex":"none";
+  if(store==="steam")refreshSteam(false);
   render();
   const r=await api("/api/owned?store="+store);
   if(mine!==store)return; // user switched tabs meanwhile
   $("acct").style.display=r.needAccount?"flex":"none";
+  if(mine==="steam")refreshSteam(!!r.needKey);
   if(SIGNIN.includes(store)){
     const st=await api("/api/auth/status?store="+store);
     $("connBtn").style.display=st.connected?"none":"";
@@ -387,6 +392,21 @@ $("undoBtn").onclick=async()=>{const e=undoEntries;hideUndo();await addMany(e)};
 $("search").oninput=renderOwned;$("onlyInst").onchange=renderOwned;
 $("connBtn").onclick=async()=>{const r=await api("/api/auth/start",{store:store});if(r.error)showMsg(r.error);else{$("connMsg").textContent="Waiting for sign-in window...";pollAuth(store)}};
 $("discBtn").onclick=async()=>{await api("/api/auth/logout",{store:store});loadOwned()};
+async function refreshSteam(needKey){
+  const st=await api("/api/steam/status");if(store!=="steam"||st.error)return;
+  const sel=$("sAcct");sel.replaceChildren();
+  (st.accounts||[]).forEach((n,i)=>{const o=el("option","",n||"(unnamed account)");o.value=i;if(i===st.current)o.selected=true;sel.append(o)});
+  if(st.current<0&&(st.accounts||[]).length){const o=el("option","","(other account)");o.value=-1;o.selected=true;o.disabled=true;sel.prepend(o)}
+  $("sAcctWrap").style.display=(st.accounts||[]).length?"":"none";
+  const src=st.keySource;
+  $("sKeyWrap").style.display=(!src||needKey)?"flex":"none";
+  $("sForget").style.display=src==="saved"?"":"none";
+  $("sKeyInfo").textContent=src==="saved"?"API key saved in this app":src==="file"?"API key from .env":src==="env"?"API key from environment":"";
+}
+$("sAcct").onchange=async()=>{const r=await api("/api/steam/account",{index:+$("sAcct").value});if(r.error)showMsg(r.error);else loadOwned()};
+$("sKeySave").onclick=async()=>{const r=await api("/api/steam/key",{key:$("sKey").value});$("sKey").value="";if(r.error)showMsg(r.error);else loadOwned()};
+$("sGetKey").onclick=()=>api("/api/steam/getkey",{});
+$("sForget").onclick=async()=>{if(!await askConfirm("Forget the Steam API key saved in this app?","Forget"))return;await api("/api/steam/forgetkey",{});loadOwned()};
 $("acctBtn").onclick=async()=>{const r=await api("/api/account",{name:$("acctIn").value});if(r.error)showMsg(r.error);else loadOwned()};
 $("cBrowse").onclick=async()=>{
   const r=await api("/api/custom/pick",{});
