@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -328,17 +329,17 @@ func (s *uiServer) ownedSteam(w http.ResponseWriter) {
 	list, err := s.cachedOwned("steam", func() ([]games.OwnedGame, error) { return steam.FetchOwnedGames(config.SteamAPIKey(), id) })
 	switch {
 	case errors.Is(err, steam.ErrNoKey):
-		fallback("no Steam API key. Get a free key (Get a key) and paste it below; it is saved encrypted on this PC.", false, true)
+		s.steamLocal(w, id, fallback, "no Steam API key", true)
 		return
 	case errors.Is(err, steam.ErrKeyRejected):
-		fallback("Steam rejected the API key. Check it, or paste a new one below.", false, true)
+		s.steamLocal(w, id, fallback, "Steam rejected the API key", true)
 		return
 	case errors.Is(err, steam.ErrNoGames):
 		who := personaFor(id)
 		if who == "" {
 			who = "this account"
 		}
-		fallback("Steam returned no games for "+who+". In Steam open your profile, Edit Profile, Privacy Settings, and set \"Game details\" to Public (\"Friends only\" is not enough). If this is the wrong account, pick yours above.", false, false)
+		s.steamLocal(w, id, fallback, "Steam returned no games for "+who+" (set Profile > Edit Profile > Privacy Settings > Game details to Public)", false)
 		return
 	case err != nil:
 		fallback(err.Error(), false, false)
@@ -347,6 +348,28 @@ func (s *uiServer) ownedSteam(w http.ResponseWriter) {
 	syncScore("steam", list)
 	markInstalled("steam", list)
 	writeJSON(w, 200, map[string]any{"games": addShared(list)})
+}
+
+// steamLocal serves the library built from this PC's own Steam files when the
+// Web API can't be used. It lists every game played on this account plus
+// installed games, with play time, last played and achievements. Games that
+// are owned but never played or installed need an API key.
+func (s *uiServer) steamLocal(w http.ResponseWriter, id string, fallback func(string, bool, bool), why string, needKey bool) {
+	list, pending, err := steam.LocalLibrary(id)
+	if err != nil || len(list) == 0 {
+		fallback(why+".", false, needKey)
+		return
+	}
+	syncScore("steam", list)
+	markInstalled("steam", list)
+	msg := "Showing games you've played or installed, read from this PC's Steam files (" + why + "). Games you own but never played or installed are listed once the account side works."
+	if needKey {
+		msg = "Showing games you've played or installed, read from this PC's Steam files (" + why + "). Add an API key below to also list games you own but have never played or installed."
+	}
+	if pending > 0 {
+		msg += " Looking up " + strconv.Itoa(pending) + " game names; switch tabs to refresh."
+	}
+	writeJSON(w, 200, map[string]any{"games": list, "warning": msg, "needKey": needKey})
 }
 
 // addShared appends games installed on this PC that the account doesn't own

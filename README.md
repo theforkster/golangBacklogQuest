@@ -51,8 +51,9 @@ Single `.exe`, written in Go, no background polling. Windows only.
   missed, such as a Steam library on another drive (choose the folder containing
   `steamapps`), a GOG games folder (each game has a `goggame-*.info`) or an Epic
   games folder (each game has a `.egstore` folder). *Clear folders* forgets them.
-  If you aren't signed in or have no Steam API key, the tab still lists your
-  installed games with a note instead of staying empty.
+  With no Steam API key (or a private profile) the Steam tab still works: it lists
+  every game you have played or installed, with play time, last played and
+  achievements, read from this PC's Steam files.
 - **Custom games**: add old Windows games (any `.exe` or shortcut) with a file
   picker, or **console games** (name + console). Launching a console game shows a
   desktop notification telling you what to play and on which console.
@@ -95,7 +96,13 @@ installer is unsigned, so Windows SmartScreen may warn: choose **More info**, th
 
 ### Steam
 
-1. Create a Steam Web API key at <https://steamcommunity.com/dev/apikey>.
+A key is **optional**. Without one, the Steam tab lists games you have played or
+installed (read from this PC's Steam files). A key adds the games you own but have
+never played or installed. Every user needs their own free key (Valve's terms
+don't allow sharing one).
+
+1. Create a Steam Web API key at <https://steamcommunity.com/dev/apikey>, then
+   paste it into the box on the Steam tab (it is saved encrypted), or:
 2. Put it in a `.env` file next to `launcher.exe` (or in the folder you run it
    from), or set it as an environment variable:
 

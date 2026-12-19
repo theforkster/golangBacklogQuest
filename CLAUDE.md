@@ -35,6 +35,9 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 - `internal/games`: `Game`, `Provider`, `PickRandom`
 - `internal/steam`: Steam provider (`steam.go`: libraries, manifests, filtering, `Launch`);
   Web API (library, achievements) + `loginusers.vdf` account detection (`api.go`)
+- `internal/steam/local.go`: no-key library from the Steam client's own files (`userdata/<acct>/config/localconfig.vdf` play time + last played,
+  `librarycache/<appid>.json` achievements); names from manifests, else `store.steampowered.com/api/appdetails` (background, paced, cached in
+  `names.json`). Misses owned games that were never played or installed. Used when there is no key, the key is rejected, or the profile is private
 - `internal/vdf`: small Valve KeyValues parser (no dependency)
 - `internal/gog`: installed games (registry), owned library + sign-in (unofficial GOG API),
   play stats from GOG Galaxy's local `galaxy-2.0.db` (pure-Go SQLite, read-only; also achievements)
