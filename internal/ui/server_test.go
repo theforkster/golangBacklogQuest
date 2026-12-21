@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -230,6 +231,16 @@ func TestScanEndpointsAndLocalFallback(t *testing.T) {
 	defer backlog.SetPath(filepath.Join(dir, "backlog.json"))()
 	defer locations.SetPath(filepath.Join(dir, "loc.json"))()
 	t.Setenv("STEAM_API_KEY", "") // no key: the account side can't be used
+	ident := func(b []byte) ([]byte, error) { return b, nil }
+	defer auth.SetForTest(filepath.Join(dir, "a.bin"), ident, ident)() // no saved key either
+	oldLocal := localLibrary
+	localLibrary = func(string) ([]games.OwnedGame, int, error) { return nil, 0, errors.New("no local data") }
+	defer func() { localLibrary = oldLocal }()
+	oldAcc := accounts
+	accounts = func() ([]steam.Account, error) {
+		return []steam.Account{{ID: "76561198000000002", Persona: "Me", MostRecent: true}}, nil
+	}
+	defer func() { accounts = oldAcc }()
 	lib := filepath.Join(dir, "SteamLibrary")
 	os.MkdirAll(filepath.Join(lib, "steamapps"), 0o755)
 	os.WriteFile(filepath.Join(lib, "steamapps", "appmanifest_999999991.acf"),
@@ -368,3 +379,37 @@ func TestAddShared(t *testing.T) {
 type fakeProvider []games.Game
 
 func (f fakeProvider) Installed() ([]games.Game, error) { return f, nil }
+
+func TestSteamLocalModeWithoutKey(t *testing.T) {
+	dir := t.TempDir()
+	defer backlog.SetPath(filepath.Join(dir, "backlog.json"))()
+	defer score.SetPath(filepath.Join(dir, "score.json"))()
+	t.Setenv("STEAM_API_KEY", "")
+	ident := func(b []byte) ([]byte, error) { return b, nil }
+	defer auth.SetForTest(filepath.Join(dir, "a.bin"), ident, ident)()
+	oldLocal, oldAcc := localLibrary, accounts
+	localLibrary = func(string) ([]games.OwnedGame, int, error) {
+		return []games.OwnedGame{{ID: "620", Name: "Portal 2", PlaytimeMinutes: 120, Stats: true}, {ID: "7", Name: "App 7"}}, 1, nil
+	}
+	accounts = func() ([]steam.Account, error) {
+		return []steam.Account{{ID: "76561198000000002", Persona: "Me", MostRecent: true}}, nil
+	}
+	defer func() { localLibrary, accounts = oldLocal, oldAcc }()
+	s, err := startUIServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	req, _ := http.NewRequest("GET", "http://"+s.addr+"/api/owned?store=steam", nil)
+	req.Header.Set("X-Token", s.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	body := string(b)
+	if !strings.Contains(body, "Portal 2") || !strings.Contains(body, `"needKey":true`) || !strings.Contains(body, "Add an API key") || !strings.Contains(body, "Looking up 1 game names") || strings.Contains(body, `"error"`) {
+		t.Fatalf("local mode: %s", body)
+	}
+}

@@ -1,4 +1,4 @@
-# Random Steam Launcher (Go, Windows tray app)
+# Random Game Launcher and Backlog Manager (Go, Windows tray app)
 
 A tiny system-tray app. Right-click the icon in the Windows hidden-icons area
 and choose "Launch random game" to start a random installed game.
@@ -15,9 +15,13 @@ Goal: very low idle memory (target well under 10 MB), single standalone `.exe`.
 - GOG/Epic owned libraries use unofficial OAuth flows (launcher client credentials, as in Heroic/Legendary); they can break without notice.
 
 ## Status
-- Written but NOT yet compiled or run on Windows. The first sandbox could not
-  download Go modules. Only `vdf.go` / `steam.go` logic was unit-tested.
-- First steps: `go mod tidy`, `go vet ./...`, `go test ./...`, then build.
+- Compiled, tested and in daily use on Windows. All planned features are implemented. `go vet ./...`, `go test ./...`
+  and `go build` are the checks to run after changes.
+- Display name is "Random Game Launcher and Backlog Manager". Internal identifiers keep the old name on purpose so existing
+  installs and data keep working: `%APPDATA%\RandomSteamLauncher`, the `RandomSteamLauncher` AppUserModelId key, the
+  `RandomSteamLauncherTray` mutex, the installer AppId and file names. Do not rename those.
+- License: Apache-2.0 (`LICENSE`, `NOTICE`); dependency licences in `THIRD_PARTY_NOTICES.txt`, regenerated with
+  `powershell -File tools\gen-notices.ps1` after changing dependencies.
 
 ## Build / run
 ```
@@ -30,7 +34,7 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 
 ## Layout
 - `cmd/launcher/main.go`: entry point; tray icon, menu, click handling, provider list
-- `cmd/launcher/versioninfo.json` + `generate.go` + `resource_windows_amd64.syso`: exe icon and "Random Steam Launcher"
+- `cmd/launcher/versioninfo.json` + `generate.go` + `resource_windows_amd64.syso`: exe icon and "Random Game Launcher and Backlog Manager"
   name (shown in Task Manager and notifications). Regenerate with `go generate ./cmd/launcher` after editing; commit the .syso
 - `internal/games`: `Game`, `Provider`, `PickRandom`
 - `internal/steam`: Steam provider (`steam.go`: libraries, manifests, filtering, `Launch`);
@@ -69,6 +73,8 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
   (`HKCU\Software\Classes\AppUserModelId\RandomSteamLauncher`, removed by `launcher.exe --unregister`) (Windows); stubs so tests run elsewhere
 - `installer/`: Inno Setup script (`RandomSteamLauncher.iss`) + `build.ps1` -> `dist\RandomSteamLauncher-Setup.exe`; per-user install,
   `AppMutex=RandomSteamLauncherTray` (must match `platform.AlreadyRunning`), runs `launcher.exe --unregister` on uninstall, installs WebView2 if missing
+- `docs/images/`: README images. `tools/banner` draws the dice banner; `tools/shots` opens the window on made-up sample data
+  (isolated `APPDATA`) for screenshots so a real library is never shown; `tools/gen-notices.ps1` builds `THIRD_PARTY_NOTICES.txt`
 - `internal/assets`: embedded multi-size tray icon (`icon.ico`, 16/24/32/48)
 
 ## Steam facts

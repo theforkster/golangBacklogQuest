@@ -21,7 +21,10 @@ var (
 	wvOpen bool
 )
 
-func Open() error {
+func Open() error { return OpenTab("") }
+
+// OpenTab is Open, starting on one store's tab ("steam", "gog", "epic", "battlenet", "custom"); "" means the default.
+func OpenTab(tab string) error {
 	wvMu.Lock()
 	if wvOpen {
 		wvMu.Unlock()
@@ -51,9 +54,14 @@ func Open() error {
 			return
 		}
 		defer w.Destroy()
-		w.SetTitle("Backlog - Random Steam Launcher")
+		w.SetTitle("Backlog - Random Game Launcher and Backlog Manager")
 		w.SetSize(1100, 820, webview2.HintNone)
-		w.Navigate(s.URL())
+		url := s.URL()
+		switch tab {
+		case "steam", "gog", "epic", "battlenet", "custom":
+			url += "&tab=" + tab
+		}
+		w.Navigate(url)
 		started <- nil
 		w.Run()
 	}()

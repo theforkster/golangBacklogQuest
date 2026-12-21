@@ -203,7 +203,7 @@ func showBalloon(title, message string) (remove func(), ok bool) {
 		nid.Icon = windows.Handle(icon)
 		nid.InfoFlags = niifInfo
 	}
-	copyUTF16(nid.Tip[:], "Random Steam Launcher")
+	copyUTF16(nid.Tip[:], "Random Game Launcher and Backlog Manager")
 	copyUTF16(nid.InfoTitle[:], title)
 	copyUTF16(nid.Info[:], message)
 	r, _, _ := shellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(nid)))

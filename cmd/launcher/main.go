@@ -33,7 +33,7 @@ func main() {
 		return
 	}
 	// Best effort: without it notifications fall back to showing the exe name.
-	platform.RegisterApp("Random Steam Launcher", assets.IconPNG)
+	platform.RegisterApp("Random Game Launcher and Backlog Manager", assets.IconPNG)
 	systray.Run(onReady, nil)
 }
 
@@ -47,8 +47,8 @@ func onReady() {
 	}
 	lastplayed.OnChange(func(i lastplayed.Info) { die.SetTheme(i.Store) })
 	trayicon.WatchHover(die.Hover)
-	systray.SetTitle("Random Steam Launcher")
-	systray.SetTooltip("Random Steam Launcher")
+	systray.SetTitle("Random Game Launcher and Backlog Manager")
+	systray.SetTooltip("Random Game Launcher and Backlog Manager")
 
 	launch := systray.AddMenuItem("Launch random game", "Pick an installed game at random and launch it")
 	launchBacklog := systray.AddMenuItem("Launch random backlog game", "Pick a random game from your backlog")

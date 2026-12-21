@@ -9,8 +9,8 @@
 		"FileSubType": "00"
 	},
 	"StringFileInfo": {
-		"FileDescription": "Random Steam Launcher",
-		"ProductName": "Random Steam Launcher",
+		"FileDescription": "Random Game Launcher and Backlog Manager",
+		"ProductName": "Random Game Launcher and Backlog Manager",
 		"InternalName": "launcher",
 		"OriginalFilename": "launcher.exe",
 		"FileVersion": "0.1.0",

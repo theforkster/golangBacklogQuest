@@ -350,12 +350,15 @@ func (s *uiServer) ownedSteam(w http.ResponseWriter) {
 	writeJSON(w, 200, map[string]any{"games": addShared(list)})
 }
 
+// localLibrary builds the no-key Steam library; replaced in tests.
+var localLibrary = steam.LocalLibrary
+
 // steamLocal serves the library built from this PC's own Steam files when the
 // Web API can't be used. It lists every game played on this account plus
 // installed games, with play time, last played and achievements. Games that
 // are owned but never played or installed need an API key.
 func (s *uiServer) steamLocal(w http.ResponseWriter, id string, fallback func(string, bool, bool), why string, needKey bool) {
-	list, pending, err := steam.LocalLibrary(id)
+	list, pending, err := localLibrary(id)
 	if err != nil || len(list) == 0 {
 		fallback(why+".", false, needKey)
 		return

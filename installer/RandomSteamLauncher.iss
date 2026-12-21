@@ -1,9 +1,9 @@
-; Random Steam Launcher installer (Inno Setup 6.1 or newer).
+; Random Game Launcher and Backlog Manager installer (Inno Setup 6.1 or newer).
 ; Build with installer\build.ps1, which builds launcher.exe and passes /DAppVersion=...
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
-#define AppName "Random Steam Launcher"
+#define AppName "Random Game Launcher and Backlog Manager"
 
 [Setup]
 AppId={{6F1C2B7A-5E0D-4B7B-9C55-2F6B0C1D7A41}
@@ -32,8 +32,12 @@ AppMutex=RandomSteamLauncherTray
 Name: "startup"; Description: "Start {#AppName} when I sign in to Windows"; Flags: unchecked
 
 [Files]
-; Only the exe. Never ship a .env (it can hold someone's Steam API key).
+; The exe plus licence texts (the Apache/MIT/BSD licences require notices to ship with binaries).
+; Never ship a .env (it can hold someone's Steam API key).
 Source: "..\launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\launcher.exe"

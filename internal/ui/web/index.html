@@ -86,7 +86,7 @@ li .acts{display:flex;gap:4px;justify-content:flex-end}
 #rCount{font-size:12px;margin-left:auto;opacity:.9}
 #rNote{flex-basis:100%;font-size:11px;opacity:.6}
 </style></head><body data-store="steam">
-<div id="modal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="mt" id="mTitle">Random Steam Launcher</div><div class="mm" id="mMsg"></div><div class="mb"><button id="mNo">Cancel</button><button id="mYes" class="ok">OK</button></div></div></div>
+<div id="modal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="mt" id="mTitle">Random Game Launcher and Backlog Manager</div><div class="mm" id="mMsg"></div><div class="mb"><button id="mNo">Cancel</button><button id="mYes" class="ok">OK</button></div></div></div>
 <div id="prof"><div class="box" role="dialog" aria-modal="true"><div class="mt"><span style="flex:1">Profile: Backlog Score</span><button id="profClose">Close</button></div><div class="big" id="pPts">0</div><div class="sub" id="pSub"></div><ul id="pList"></ul><div class="note" id="pNote"></div></div></div>
 <header><h1>Backlog</h1><span id="status"></span><button id="scoreBtn" title="Your Backlog Score: points for time played in games while they are in your backlog">Score</button></header>
 <main>
@@ -116,6 +116,7 @@ li .acts{display:flex;gap:4px;justify-content:flex-end}
 <script>
 const T="__TOKEN__";
 let store="steam",backlog=[],pollTimer=null,owned=[];
+{const t=new URLSearchParams(location.search).get("tab");if(["steam","gog","epic","battlenet","custom"].includes(t))store=t} // optional start tab: ?tab=custom
 const lib={}; // store -> {id: game}, so backlog rows can show stats/installed state too
 const sortLib={key:"name",dir:1},sortBl={key:"order",dir:1};
 const COLS=[["name","Game Name"],["played","Game time"],["last","Time since last played"],["ach","Achievements"],["inst","Installed"]];
