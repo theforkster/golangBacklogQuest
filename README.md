@@ -137,19 +137,14 @@ connect those accounts.
 
 *A note from the author, in their own words.*
 
-Yeah, this repository was vibe-coded with Claude. But the idea of the project is
-freaking AWESOME! I was approached by a friend about creating a tool together that would
-encourage him to play games in his ever-growing Steam backlog. I thought the idea
-was cool and decided to do it. This idea originally started out as a web-page running
-locally on a machine, grabbing pictures from SteamDB and being able to interact with
-your Steam library. That project has since been scrapped. But one day I had the idea of
-having a Taskbar application to launch a random installed Steam game.
-I asked Claude if it would be possible to do that and lo and behold, this project was born.
+"Author" my butt. The correct word is, "Prompter", Claude. 
+Yeah, this repository was vibe-coded with Claude. But the idea of the project is freaking AWESOME! I was approached by a friend about creating a tool together that would encourage him to play games in his ever-growing Steam backlog. I thought the idea was cool and decided to do it. This idea originally started out as a web-page running locally on a machine, grabbing pictures from Steam with it's API and being able to interact with your Steam library. That project has since been scrapped. But one day I had the idea of having a Taskbar application to launch a random installed Steam game. I asked Claude if it would be possible to do that and lo and behold, this project was born. A couple of prompts later and there was a running Random Steam Launcher, that's the original name that Claude decided for some reason.
 
-For those that are Anti-AI, I get it. But I don't think this is in the category of *AI Slop*.
-I used AI as a tool to "create" something that I wanted to use, but didn't really have the time
-to program it myself. I think this is a fun, quirky, and unique piece of software that
-people can actually use. Hopefully, some of you will be able to use it and have fun with it!
+Linux and MacOS users, sorry that you're being left out. Maybe one day, I'll spin up a Linux VM and see what I can do about getting this program to work on popular Desktop Environments. MacOS? That'll probably won't happen with how restrictive MacOS is with software.
+
+For those that are Anti-AI, I get it. But I don't think this is in the category of *AI Slop*. At least, I tried to make sure it's not slop. I used AI as a tool to "create" something that I wanted to use, but didn't really have the time to program it myself. A tool that is poorly used will produce poor work. I've looked over the code, and I believe that it's decently written, one standout of poorly written is ***/interal/ui/web/index.html***,holy crap that looks like garbage and it could be adjusted to make it easier to read. Overall, I think this is a fun and unique piece of software that people can actually use. I haven't seen something like this ( at least one that has hit the mainstream ) and I think this could fill a need within the Gaming Hobby. 2 clicks and you're playing a randomly installed game or a random game from your backlog! Gone are the days of scrolling through your game library trying to figure out what to play. Hopefully, some of you will be able to use it and have fun with it! I've been using it for a while now and I haven't seen any glaring issues since this last approved implementation. Sincerely, I hope that someone will discover this and use it to help stop the endless scrolling that typically happens when trying to play games nowadays.
+
+It's up to you if you decide to use this software. As with all software that can be found for free on the Internet, be cautious and use it wisely. I hope that you can spend more time playing games than scrolling mindlessly. Keep on playing!
 
 Live long and prosper!
 
