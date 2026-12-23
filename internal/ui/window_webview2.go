@@ -4,7 +4,6 @@ package ui
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -39,8 +38,8 @@ func OpenTab(tab string) error {
 		return err
 	}
 	dataPath := ""
-	if dir, err := os.UserConfigDir(); err == nil {
-		dataPath = filepath.Join(dir, "RandomSteamLauncher", "webview2")
+	if dir, err := dataDir(); err == nil {
+		dataPath = filepath.Join(dir, windowProfile)
 	}
 	started := make(chan error, 1)
 	go func() {

@@ -113,7 +113,7 @@ li .acts{display:flex;gap:4px;justify-content:flex-end}
  <section><h2 style="display:flex;align-items:center;gap:8px">Backlog (<span id="cnt">0</span>)<span style="margin-left:auto;display:flex;gap:6px"><button id="undoBtn" style="display:none">Undo</button><button id="clearBtn" title="Remove every game from the backlog">Remove all</button></span></h2>
   <div class="scroll"><div class="head cols" id="blHead"></div><ul id="backlog"></ul></div></section>
 </main>
-<script>
+<script nonce="__NONCE__">
 const T="__TOKEN__";
 let store="steam",backlog=[],pollTimer=null,owned=[];
 {const t=new URLSearchParams(location.search).get("tab");if(["steam","gog","epic","battlenet","custom"].includes(t))store=t} // optional start tab: ?tab=custom

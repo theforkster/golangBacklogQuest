@@ -110,6 +110,25 @@ func Put(store string, t Token) error {
 	return writeAll(m)
 }
 
+// ErrSignedOut is returned by Replace when the store has no saved token.
+var ErrSignedOut = errors.New("signed out")
+
+// Replace saves a refreshed token, but only while the store is still signed
+// in, so a refresh that finishes after a sign-out can't bring the token back.
+func Replace(store string, t Token) error {
+	mu.Lock()
+	defer mu.Unlock()
+	m, err := readAll()
+	if err != nil {
+		return err
+	}
+	if _, ok := m[store]; !ok {
+		return ErrSignedOut
+	}
+	m[store] = t
+	return writeAll(m)
+}
+
 // Delete forgets a store's token (sign out).
 func Delete(store string) error {
 	mu.Lock()

@@ -95,11 +95,22 @@ begin
   end;
 end;
 
-// Keep the user's data (backlog, score, custom games, saved sign-ins) unless they ask otherwise.
+// Saved sign-ins, the Steam API key and browser profiles never outlive the app. Other data
+// (backlog, score, custom games) is kept unless the user asks otherwise.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  data: String;
 begin
+  data := ExpandConstant('{userappdata}\RandomSteamLauncher');
+  if CurUninstallStep = usPostUninstall then begin
+    DeleteFile(data + '\accounts.bin');
+    DeleteFile(data + '\accounts.bin.tmp');
+    DelTree(data + '\signin-*', True, True, True);
+    DelTree(data + '\webview2', True, True, True);
+    DelTree(data + '\window', True, True, True);
+  end;
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
-    if MsgBox('Also delete your saved data (backlog, score, custom games, sign-ins)?' + #13#10 +
+    if MsgBox('Also delete your saved data (backlog, score, custom games)? Sign-ins have already been removed.' + #13#10 +
               'Choose No to keep it for a future install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-      DelTree(ExpandConstant('{userappdata}\RandomSteamLauncher'), True, True, True);
+      DelTree(data, True, True, True);
 end;

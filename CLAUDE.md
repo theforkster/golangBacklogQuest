@@ -27,7 +27,7 @@ Goal: very low idle memory (target well under 10 MB), single standalone `.exe`.
 ```
 go mod tidy
 go test ./...
-go build -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
+go build -trimpath -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
 ```
 `-H=windowsgui` is required so no console window appears. A tray app shows no
 window, so `go run .` just puts an icon in the tray; Quit from its menu.
@@ -60,13 +60,15 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 - `internal/lastplayed`: last launched game's store (`last.json`); drives the tray icon colours
 - `internal/locations`: extra folders the user added per store (`locations.json`), read by each provider's scan
 - `internal/auth`: DPAPI-encrypted OAuth token store (`%APPDATA%\RandomSteamLauncher\accounts.bin`)
+- `internal/storehttp`: HTTP client for requests carrying credentials; never follows redirects
 - `internal/backlog`: backlog JSON in `%APPDATA%\RandomSteamLauncher\backlog.json`,
   random pick, launch
 - `internal/config`: reads `STEAM_API_KEY` from env, `.env`, or a key saved in the window (`ui/steamsetup.go`, DPAPI store `steamkey`).
   Steam tab shows key source, an account picker (`loginusers.vdf`, names only), and badges installed-but-unowned games "Family shared"
 - `internal/ui`: loopback server (random port, per-run token, idle shutdown),
   `web/index.html` page (Steam/GOG/Epic/Custom tabs, per-store colour themes, sortable, resizable columns; widths saved in `prefs.json` via `prefs.go`), `window_webview2.go` embedded WebView2 window,
-  `login_webview2.go` store sign-in window
+  `login_webview2.go` store sign-in window (temporary browser profile per sign-in, deleted on close: `profile_dirs.go`; the capture
+  function has a random name hidden from page scripts: `capture.go`). The page has a strict CSP: inline script only via its nonce
   (needs the Edge WebView2 runtime); `window_other.go` stub off Windows
 - `internal/platform`: Steam path from registry, `ShellExecute` for URLs,
   single-instance mutex, native file picker, notifications, per-user app registration
@@ -76,6 +78,13 @@ window, so `go run .` just puts an icon in the tray; Quit from its menu.
 - `docs/images/`: README images. `tools/banner` draws the dice banner; `tools/shots` opens the window on made-up sample data
   (isolated `APPDATA`) for screenshots so a real library is never shown; `tools/gen-notices.ps1` builds `THIRD_PARTY_NOTICES.txt`
 - `internal/assets`: embedded multi-size tray icon (`icon.ico`, 16/24/32/48)
+
+## Security rules
+- Store cookies must not outlive a sign-in window; tokens and keys only go in `internal/auth`, never in logs, errors or the page.
+- Requests with credentials use `storehttp.NewClient`. Save refreshed tokens with `auth.Replace`, not `Put`.
+- `platform.HardenDLLSearch` stays the first call in `main`.
+- Before a release run `govulncheck ./...`; stdlib fixes come from the `toolchain` line in `go.mod`.
+- `RGL_WINDOW_TEST=1 go test ./internal/ui -run TestWindow -v` checks sign-in and the page in real windows.
 
 ## Steam facts
 - Install path: `HKCU\Software\Valve\Steam` value `SteamPath`

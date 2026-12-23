@@ -13,6 +13,7 @@ import (
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/auth"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/storehttp"
 )
 
 // GOG Galaxy's public client credentials (the same ones every open-source
@@ -30,7 +31,7 @@ const (
 var (
 	authBase  = "https://auth.gog.com"
 	embedBase = "https://embed.gog.com"
-	client    = &http.Client{Timeout: 15 * time.Second}
+	client    = storehttp.NewClient(15 * time.Second)
 )
 
 // LoginURL is the page to show in the sign-in window.
@@ -51,7 +52,7 @@ func ExtractCode(href, _ string) (string, error) {
 	return "", errors.New("no code in redirect")
 }
 
-func tokenRequest(q url.Values) error {
+func tokenRequest(q url.Values, save func(string, auth.Token) error) error {
 	q.Set("client_id", clientID)
 	q.Set("client_secret", clientSecret)
 	resp, err := client.Get(authBase + "/token?" + q.Encode())
@@ -74,12 +75,12 @@ func tokenRequest(q url.Values) error {
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil || r.Access == "" {
 		return errors.New("gog sign-in: bad response")
 	}
-	return auth.Put(storeKey, auth.Token{Access: r.Access, Refresh: r.Refresh, Expires: time.Now().Add(time.Duration(r.Expires) * time.Second)})
+	return save(storeKey, auth.Token{Access: r.Access, Refresh: r.Refresh, Expires: time.Now().Add(time.Duration(r.Expires) * time.Second)})
 }
 
 // Login exchanges the authorization code and saves the tokens.
 func Login(code string) error {
-	return tokenRequest(url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}})
+	return tokenRequest(url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}}, auth.Put)
 }
 
 // Connected reports whether a GOG account is signed in.
@@ -102,7 +103,7 @@ func accessToken() (string, error) {
 	if t.Refresh == "" {
 		return "", errors.New("GOG session expired: reconnect")
 	}
-	if err := tokenRequest(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {t.Refresh}}); err != nil {
+	if err := tokenRequest(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {t.Refresh}}, auth.Replace); err != nil {
 		return "", errors.New("GOG session expired: reconnect")
 	}
 	t, _, _ = auth.Get(storeKey)
@@ -133,7 +134,7 @@ func Owned() ([]games.OwnedGame, error) {
 		err = json.NewDecoder(resp.Body).Decode(&r)
 		status := resp.StatusCode
 		resp.Body.Close()
-		if status == http.StatusUnauthorized {
+		if status == http.StatusUnauthorized || status/100 == 3 { // GOG redirects to its login page
 			return nil, errors.New("GOG session expired: reconnect")
 		}
 		if status != http.StatusOK || err != nil {

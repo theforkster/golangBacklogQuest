@@ -103,9 +103,10 @@ sent to the author. Everything stays on your PC, and the app only talks to the s
 
 | What | Where | Notes |
 | --- | --- | --- |
-| Login cookies for GOG, Epic Games and Battle.net | `webview2\` | Stored by the embedded browser, like any browser. **Disconnect** does not clear them; delete this folder to remove them |
-| Sign-in tokens, your Battle.net library list, a Steam API key you pasted | `accounts.bin` | Encrypted with Windows DPAPI: readable only by your Windows user on this PC. **Disconnect** removes the store's entry |
-| Backlog, Backlog Score, custom games, column widths, folders you added, last launched store, game names | `*.json` | Plain files |
+| Login cookies for GOG, Epic Games and Battle.net | `signin-*\` | Only while a sign-in window is open. The folder is deleted when the window closes (or at the next start, if that fails) |
+| Sign-in tokens, your Battle.net library list, a Steam API key you pasted | `accounts.bin` | Encrypted with Windows DPAPI: readable only by your Windows user on this PC. **Disconnect** removes the store's entry; for Epic Games it also asks Epic to end the session |
+| Backlog, Backlog Score, custom games, column widths, folders you added, last launched store, game names | `*.json` | Plain files. They hold no passwords, tokens or keys |
+| Browser cache of the backlog window | `window\` | Only ever shows the app's own page |
 
 **Sent over the network**, only to:
 
@@ -116,8 +117,16 @@ sent to the author. Everything stays on your PC, and the app only talks to the s
 | GOG, Epic Games, Blizzard | Sign-in and your owned library |
 | Microsoft | The installer downloads WebView2 if it is missing |
 
-To remove everything: press **Disconnect** on each store tab, uninstall (it offers to delete
-your saved data), or delete the `%APPDATA%\RandomSteamLauncher` folder.
+To remove everything: press **Disconnect** on each store tab, then uninstall. Uninstalling always
+deletes saved sign-ins and the Steam API key, and offers to delete the rest. You can also delete the
+`%APPDATA%\RandomSteamLauncher` folder yourself.
+
+**What this can't protect against:** Windows encryption keeps your sign-ins safe from other users
+and from someone who copies the file to another PC, but not from malware running under your own
+Windows account. If you think your PC was compromised, change your store passwords (and sign out
+other sessions where the store offers it), and revoke your Steam key at
+<https://steamcommunity.com/dev/apikey>. A key in a `.env` file or environment variable is not
+encrypted; pasting it into the app is safer.
 
 ## Disclaimer
 
@@ -152,11 +161,12 @@ Live long and prosper!
 
 ## Building
 
-Requires Go 1.26 or newer (no C compiler needed).
+Requires Go 1.26 or newer (no C compiler needed). Go fetches the patched toolchain named in `go.mod`
+if yours is older.
 
 ```
 go test ./...
-go build -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
+go build -trimpath -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
 ```
 
 To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php)

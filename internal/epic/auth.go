@@ -14,6 +14,7 @@ import (
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/auth"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/storehttp"
 )
 
 // The Epic launcher's own client credentials, as used by Legendary/Heroic.
@@ -31,7 +32,7 @@ var (
 	accountBase = "https://account-public-service-prod03.ol.epicgames.com"
 	libraryBase = "https://library-service.live.use1a.on.epicgames.com"
 	catalogBase = "https://catalog-public-service-prod06.ol.epicgames.com"
-	client      = &http.Client{Timeout: 15 * time.Second}
+	client      = storehttp.NewClient(15 * time.Second)
 )
 
 // LoginURL is the page to show in the sign-in window.
@@ -51,18 +52,18 @@ func ExtractCode(_, body string) (string, error) {
 	return r.Code, nil
 }
 
-func tokenRequest(form url.Values) error {
+func fetchToken(form url.Values) (auth.Token, error) {
 	form.Set("token_type", "eg1")
 	req, _ := http.NewRequest("POST", accountBase+"/account/api/oauth/token", strings.NewReader(form.Encode()))
 	req.SetBasicAuth(clientID, clientSecret)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := client.Do(req)
 	if err != nil {
-		return errors.New("epic sign-in failed: network error")
+		return auth.Token{}, errors.New("epic sign-in failed: network error")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("epic sign-in rejected (status %d)", resp.StatusCode)
+		return auth.Token{}, fmt.Errorf("epic sign-in rejected (status %d)", resp.StatusCode)
 	}
 	var r struct {
 		Access  string `json:"access_token"`
@@ -71,14 +72,18 @@ func tokenRequest(form url.Values) error {
 		Account string `json:"account_id"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil || r.Access == "" {
-		return errors.New("epic sign-in: bad response")
+		return auth.Token{}, errors.New("epic sign-in: bad response")
 	}
-	return auth.Put(storeKey, auth.Token{Access: r.Access, Refresh: r.Refresh, Account: r.Account, Expires: time.Now().Add(time.Duration(r.Expires) * time.Second)})
+	return auth.Token{Access: r.Access, Refresh: r.Refresh, Account: r.Account, Expires: time.Now().Add(time.Duration(r.Expires) * time.Second)}, nil
 }
 
 // Login exchanges the authorization code and saves the tokens.
 func Login(code string) error {
-	return tokenRequest(url.Values{"grant_type": {"authorization_code"}, "code": {code}})
+	t, err := fetchToken(url.Values{"grant_type": {"authorization_code"}, "code": {code}})
+	if err != nil {
+		return err
+	}
+	return auth.Put(storeKey, t)
 }
 
 // Connected reports whether an Epic account is signed in.
@@ -87,8 +92,48 @@ func Connected() bool {
 	return ok && err == nil
 }
 
-// Logout forgets the saved Epic tokens.
-func Logout() error { return auth.Delete(storeKey) }
+// Logout forgets the saved Epic tokens, then asks Epic (best effort, in the
+// background) to end the session so copies of the tokens stop working too.
+func Logout() error {
+	t, ok, _ := auth.Get(storeKey)
+	err := auth.Delete(storeKey)
+	if ok {
+		go endSession(t)
+	}
+	return err
+}
+
+func refresh(t auth.Token) (auth.Token, error) {
+	if t.Refresh == "" {
+		return auth.Token{}, errors.New("no refresh token")
+	}
+	return fetchToken(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {t.Refresh}})
+}
+
+// endSession revokes a session on Epic's side, as Legendary does on logout.
+// That needs a live access token, so an expired one is refreshed first.
+func endSession(t auth.Token) error {
+	if !t.Valid() {
+		var err error
+		if t, err = refresh(t); err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequest("DELETE", accountBase+"/account/api/oauth/sessions/kill/"+url.PathEscape(t.Access), nil)
+	if err != nil {
+		return errors.New("epic sign-out: bad token")
+	}
+	req.Header.Set("Authorization", "bearer "+t.Access)
+	resp, err := client.Do(req)
+	if err != nil {
+		return errors.New("epic sign-out failed: network error")
+	}
+	resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("epic sign-out rejected (status %d)", resp.StatusCode)
+	}
+	return nil
+}
 
 func accessToken() (string, error) {
 	t, ok, err := auth.Get(storeKey)
@@ -99,14 +144,17 @@ func accessToken() (string, error) {
 		return t.Access, nil
 	}
 	// Expired, or saved by an older build without the account id: refresh.
-	if t.Refresh == "" || tokenRequest(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {t.Refresh}}) != nil {
+	fresh, err := refresh(t)
+	if err == nil {
+		err = auth.Replace(storeKey, fresh)
+	}
+	if err != nil {
 		if t.Valid() {
 			return t.Access, nil // still usable, just no account id (no playtime)
 		}
 		return "", errors.New("Epic session expired: reconnect")
 	}
-	t, _, _ = auth.Get(storeKey)
-	return t.Access, nil
+	return fresh.Access, nil
 }
 
 func getJSON(tok, u string, v any) (int, error) {

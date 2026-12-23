@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/auth"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/locations"
@@ -109,6 +110,32 @@ func TestLoginAndOwned(t *testing.T) {
 	g, err := Owned()
 	if err != nil || len(g) != 2 || g[0].Name != "Alpha" || g[1].ID != "n1:i1:G1" || !g[1].Stats || g[1].PlaytimeMinutes != 121 || g[0].PlaytimeMinutes != 0 {
 		t.Fatalf("got %v err=%v", g, err)
+	}
+}
+
+func TestEndSession(t *testing.T) {
+	var calls []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		if r.Method == "POST" {
+			w.Write([]byte(`{"access_token":"NEW","refresh_token":"R2","expires_in":3600}`))
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	defer ts.Close()
+	old := accountBase
+	accountBase = ts.URL
+	defer func() { accountBase = old }()
+	if err := endSession(auth.Token{Access: "LIVE", Expires: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := endSession(auth.Token{Access: "OLD", Refresh: "R"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "DELETE /account/api/oauth/sessions/kill/LIVE|POST /account/api/oauth/token|DELETE /account/api/oauth/sessions/kill/NEW"
+	if got := strings.Join(calls, "|"); got != want {
+		t.Fatalf("got %s", got)
 	}
 }
 

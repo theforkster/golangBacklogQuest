@@ -24,6 +24,7 @@ import (
 var providers = []games.Provider{steam.Provider{}, gog.Provider{}, epic.Provider{}, battlenet.Provider{}, custom.Provider{}}
 
 func main() {
+	platform.HardenDLLSearch() // before anything loads a DLL by name
 	// "launcher.exe --unregister" removes the per-user notification registration.
 	if len(os.Args) > 1 && os.Args[1] == "--unregister" {
 		platform.UnregisterApp()
@@ -32,6 +33,7 @@ func main() {
 	if platform.AlreadyRunning() {
 		return
 	}
+	ui.CleanProfiles()
 	// Best effort: without it notifications fall back to showing the exe name.
 	platform.RegisterApp("Random Game Launcher and Backlog Manager", assets.IconPNG)
 	systray.Run(onReady, nil)

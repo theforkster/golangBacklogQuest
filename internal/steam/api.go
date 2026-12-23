@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/games"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/platform"
+	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/storehttp"
 	"github.com/theforkster/golangLaunchGameFromTaskbar/internal/vdf"
 	"net/http"
 	"net/url"
@@ -22,7 +23,7 @@ import (
 // apiBase can be overridden in tests.
 var apiBase = "https://api.steampowered.com"
 
-var httpClient = &http.Client{Timeout: 10 * time.Second}
+var httpClient = storehttp.NewClient(10 * time.Second) // API calls carry the key in the URL
 
 var steamID64Re = regexp.MustCompile(`^\d{17}$`)
 

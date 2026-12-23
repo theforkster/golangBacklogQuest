@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -167,15 +168,28 @@ func (s *uiServer) routes() http.Handler {
 // hostOK blocks DNS-rebinding: the Host header must be our loopback address.
 func (s *uiServer) hostOK(r *http.Request) bool { return r.Host == s.addr }
 
+// tokenOK compares in constant time.
+func (s *uiServer) tokenOK(t string) bool {
+	return subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) == 1
+}
+
 func (s *uiServer) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if !s.hostOK(r) || r.URL.Query().Get("t") != s.token {
+	if !s.hostOK(r) || !s.tokenOK(r.URL.Query().Get("t")) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	s.touch()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write([]byte(strings.Replace(indexHTML, "__TOKEN__", s.token, 1)))
+	// The page may only run its own script and only talk to this server, so
+	// nothing injected through a game or account name could send data out.
+	// The address holds the token, so it is never sent as a referrer.
+	nonce := randomToken()
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; "+
+		"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write([]byte(strings.NewReplacer("__TOKEN__", s.token, "__NONCE__", nonce).Replace(indexHTML)))
 }
 
 type apiFunc func(w http.ResponseWriter, r *http.Request)
@@ -184,7 +198,7 @@ type apiFunc func(w http.ResponseWriter, r *http.Request)
 // stops cross-site form posts) and records activity for idle shutdown.
 func (s *uiServer) api(f apiFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.hostOK(r) || r.Header.Get("X-Token") != s.token {
+		if !s.hostOK(r) || !s.tokenOK(r.Header.Get("X-Token")) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}

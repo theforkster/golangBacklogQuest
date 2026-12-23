@@ -14,7 +14,7 @@ $iscc = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup' }
 
-go build -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
+go build -trimpath -ldflags "-H=windowsgui -s -w" -o launcher.exe ./cmd/launcher
 if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
 
 & $iscc "/DAppVersion=$version" installer\RandomSteamLauncher.iss

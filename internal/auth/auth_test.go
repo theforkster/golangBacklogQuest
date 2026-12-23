@@ -32,6 +32,12 @@ func TestStoreRoundTrip(t *testing.T) {
 	if _, ok, _ := Get("gog"); ok {
 		t.Fatal("not deleted")
 	}
+	if err := Replace("gog", tok); err != ErrSignedOut {
+		t.Fatalf("replace after sign-out: %v", err)
+	}
+	if _, ok, _ := Get("gog"); ok {
+		t.Fatal("late refresh restored a deleted token")
+	}
 	if _, ok, _ := Get("epic"); !ok {
 		t.Fatal("epic lost")
 	}

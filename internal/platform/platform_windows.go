@@ -15,6 +15,13 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// HardenDLLSearch makes this process load DLLs only from System32 unless a full
+// path is given. Otherwise a WebView2Loader.dll placed next to the exe (say, in
+// Downloads) or on PATH would be loaded, with access to the saved sign-ins.
+func HardenDLLSearch() error {
+	return windows.SetDefaultDllDirectories(windows.LOAD_LIBRARY_SEARCH_SYSTEM32)
+}
+
 // SteamPath finds the Steam install folder from the registry, falling back
 // to the default location.
 func SteamPath() (string, error) {
